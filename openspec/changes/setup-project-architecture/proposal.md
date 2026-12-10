@@ -35,7 +35,7 @@
 ## Impact
 
 - **Код:** нові `apps/api`, `apps/web`, `deploy/`, `.github/workflows/`, `docs/adr/`, кореневі `Makefile`, `compose.yaml`, `.env.example`.
-- **Залежності (API):** Go stdlib `net/http`, `pgx/v5`, `goose`, `go-redis/v9`, `caarlos0/env`, `testcontainers-go`, `golangci-lint`.
+- **Залежності (API):** Go stdlib `net/http`, `pgx/v5`, `goose`, `go-redis/v9`, `testcontainers-go`, `golangci-lint`.
 - **Залежності (web):** React, Vite, `vite-plugin-pwa`, Vitest, Testing Library, MSW, ESLint, pnpm.
 - **Інфраструктура:** GitHub Container Registry, GitHub Environments `staging` і `production` із SSH-секретами, VPS з Docker і Caddy як edge-проксі з автоматичним TLS.
 - **Процес:** дві довгоживучі гілки, `dev` і `main`, обидві захищені обов'язковим зеленим CI. Робота йде через PR у `dev`, реліз робиться через PR `dev` → `main`.

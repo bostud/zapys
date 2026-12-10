@@ -38,7 +38,7 @@ linters:
   exclusions:
     rules:
       - path: _test\.go
-        linters: [forbidigo]
+        linters: [forbidigo, noctx, errcheck]
       - path: internal/config/
         linters: [forbidigo]
 
