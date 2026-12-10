@@ -17,6 +17,7 @@ import (
 	"github.com/bostud/zapys/apps/api/internal/platform/httpserver"
 	"github.com/bostud/zapys/apps/api/internal/platform/postgres"
 	"github.com/bostud/zapys/apps/api/internal/platform/redis"
+	"github.com/bostud/zapys/apps/api/migrations"
 )
 
 // App is the fully wired API.
@@ -59,4 +60,9 @@ func (a *App) Close() {
 	if err := a.redis.Close(); err != nil {
 		a.log.Warn("close redis", "error", err.Error())
 	}
+}
+
+// Migrate applies all pending database migrations.
+func Migrate(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	return postgres.Migrate(ctx, cfg.Postgres.URL.Reveal(), migrations.FS, log)
 }

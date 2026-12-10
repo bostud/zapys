@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -14,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/bostud/zapys/apps/api/internal/testinfra"
 )
@@ -148,5 +151,58 @@ func TestServe_ReadyWithRealDependenciesAndGracefulExit(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("API did not exit after SIGTERM")
+	}
+}
+
+func TestMigrate_AppliesEmbeddedMigrationsIdempotently(t *testing.T) {
+	pgURL, _ := testinfra.Postgres(t)
+	redisURL, _ := testinfra.Redis(t)
+	env := []string{"API_POSTGRES_URL=" + pgURL, "API_REDIS_URL=" + redisURL}
+
+	for run := 1; run <= 2; run++ {
+		cmd := exec.Command(binary, "migrate")
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("migrate run %d: %v\n%s", run, err, out)
+		}
+	}
+
+	conn, err := pgx.Connect(context.Background(), pgURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+
+	var applied int
+	if err := conn.QueryRow(context.Background(),
+		"SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied").Scan(&applied); err != nil {
+		t.Fatalf("goose version table: %v", err)
+	}
+	var rows int
+	if err := conn.QueryRow(context.Background(),
+		"SELECT count(*) FROM goose_db_version WHERE version_id > 0").Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if applied == 0 || rows != applied {
+		t.Fatalf("applied=%d rows=%d: second run must not re-apply migrations", applied, rows)
+	}
+
+	// 6.2: the health module owns its schema (ADR-0003).
+	var exists bool
+	if err := conn.QueryRow(context.Background(),
+		"SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'health')").Scan(&exists); err != nil || !exists {
+		t.Fatalf("schema health missing (err=%v)", err)
+	}
+}
+
+func TestMigrate_FailsWhenDatabaseIsDown(t *testing.T) {
+	cmd := exec.Command(binary, "migrate")
+	cmd.Env = []string{
+		"API_POSTGRES_URL=postgres://u:p@127.0.0.1:1/db?sslmode=disable&connect_timeout=2",
+		"API_REDIS_URL=redis://127.0.0.1:1/0",
+	}
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("migrate must fail without a database; output:\n%s", out)
 	}
 }

@@ -45,7 +45,7 @@ func run(args []string, stderr io.Writer) int {
 	case "serve":
 		return serve(ctx, cfg, log)
 	default:
-		return migrate(cfg, stderr)
+		return migrate(ctx, cfg, log)
 	}
 }
 
@@ -65,7 +65,10 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) int {
 	return 0
 }
 
-func migrate(_ config.Config, stderr io.Writer) int {
-	_, _ = fmt.Fprintln(stderr, "migrate: not implemented yet")
-	return 1
+func migrate(ctx context.Context, cfg config.Config, log *slog.Logger) int {
+	if err := bootstrap.Migrate(ctx, cfg, log); err != nil {
+		log.Error("migration failed", "error", err.Error())
+		return 1
+	}
+	return 0
 }
