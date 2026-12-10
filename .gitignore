@@ -33,3 +33,11 @@ go.work.sum
 # .idea/
 # .vscode/
 graphify-out/
+# Web / Node
+node_modules/
+dist/
+dev-dist/
+coverage/
+playwright-report/
+test-results/
+blob-report/

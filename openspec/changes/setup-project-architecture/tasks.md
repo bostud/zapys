@@ -4,15 +4,15 @@
 
 - [x] 1.1 Переглянути ADR 0001–0004 у `docs/adr/`, змінити статус з `proposed` на `accepted`, а після перевірки статусу закомітити
 - [x] 1.2 Додати до `CLAUDE.md` розділ про процес (spec-driven через OpenSpec, TDD, посилання на `docs/adr/`, правило expand/contract для міграцій). Перевірка: розділ присутній і посилання відкриваються
-- [ ] 1.3 Створити `docs/development.md` з циклом TDD, командами `Makefile` і гілковою моделлю `feature/*` → `dev` → `main`. Перевірка: кожна згадана команда існує в `Makefile` після групи 2
+- [x] 1.3 Створити `docs/development.md` з циклом TDD, командами `Makefile` і гілковою моделлю `feature/*` → `dev` → `main`. Перевірка: кожна згадана команда існує в `Makefile` після групи 2
 
 ## 2. Каркас репозиторію
 
-- [ ] 2.1 Створити `apps/api` як Go-модуль зі структурою з design D1 (порожні пакети з `doc.go`). Перевірка: `go build ./...` і `go vet ./...` проходять
-- [ ] 2.2 Створити `apps/web` (pnpm, Vite, React, TypeScript strict) зі структурою `src/{app,modules,shared}`. Перевірка: `pnpm build` і `pnpm typecheck` проходять
-- [ ] 2.3 Налаштувати `golangci-lint` (`.golangci.yml` з `forbidigo` на `os.Getenv` поза `internal/config` і `depguard`) та ESLint і Prettier для web. Перевірка: `make lint` проходить на каркасі
-- [ ] 2.4 Створити кореневий `Makefile` з цілями `dev`, `up`, `down`, `test`, `test-api`, `test-web`, `test-e2e`, `lint`, `migrate` (поки що заглушки, які наповнюються в наступних групах). Перевірка: `make help` показує всі цілі
-- [ ] 2.5 Додати до `.gitignore` `.env`, `node_modules/`, `dist/`, `coverage/`, `playwright-report/`, `test-results/`. Перевірка: `git status` не показує згенерованих файлів після `pnpm build`
+- [x] 2.1 Створити `apps/api` як Go-модуль зі структурою з design D1 (порожні пакети з `doc.go`). Перевірка: `go build ./...` і `go vet ./...` проходять
+- [x] 2.2 Створити `apps/web` (pnpm, Vite, React, TypeScript strict) зі структурою `src/{app,modules,shared}`. Перевірка: `pnpm build` і `pnpm typecheck` проходять
+- [x] 2.3 Налаштувати `golangci-lint` (`.golangci.yml` з `forbidigo` на `os.Getenv` поза `internal/config` і `depguard`) та ESLint і Prettier для web. Перевірка: `make lint` проходить на каркасі
+- [x] 2.4 Створити кореневий `Makefile` з цілями `dev`, `up`, `down`, `test`, `test-api`, `test-web`, `test-e2e`, `lint`, `migrate` (поки що заглушки, які наповнюються в наступних групах). Перевірка: `make help` показує всі цілі
+- [x] 2.5 Додати до `.gitignore` `.env`, `node_modules/`, `dist/`, `coverage/`, `playwright-report/`, `test-results/`. Перевірка: `git status` не показує згенерованих файлів після `pnpm build`
 
 ## 3. Конфігурація (app-configuration)
 
