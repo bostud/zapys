@@ -3,14 +3,19 @@ package main_test
 import (
 	"bytes"
 	"errors"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/bostud/zapys/apps/api/internal/testinfra"
 )
 
 var binary string
@@ -90,5 +95,58 @@ func TestUnknownCommandExitsWithUsage(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "usage") {
 		t.Errorf("expected usage message, got %s", out)
+	}
+}
+
+func TestServe_ReadyWithRealDependenciesAndGracefulExit(t *testing.T) {
+	pgURL, _ := testinfra.Postgres(t)
+	redisURL, _ := testinfra.Redis(t)
+	port := freePort(t)
+
+	cmd := exec.Command(binary, "serve")
+	cmd.Env = []string{
+		"API_HTTP_PORT=" + strconv.Itoa(port),
+		"API_POSTGRES_URL=" + pgURL,
+		"API_REDIS_URL=" + redisURL,
+	}
+	var logs bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &logs, &logs
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+
+	base := "http://127.0.0.1:" + strconv.Itoa(port)
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		resp, err := http.Get(base + "/api/readyz")
+		if err == nil {
+			body, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				if !strings.Contains(string(body), `"postgres":"ok"`) || !strings.Contains(string(body), `"redis":"ok"`) {
+					t.Fatalf("unexpected body: %s", body)
+				}
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("API never became ready; logs:\n%s", logs.String())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("exit after SIGTERM: %v; logs:\n%s", err, logs.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("API did not exit after SIGTERM")
 	}
 }

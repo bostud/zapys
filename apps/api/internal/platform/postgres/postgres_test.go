@@ -10,7 +10,7 @@ import (
 )
 
 func TestNewPool_ConnectsToRealDatabase(t *testing.T) {
-	url := testinfra.Postgres(t)
+	url, _ := testinfra.Postgres(t)
 	pool, err := postgres.NewPool(context.Background(), url, 5)
 	if err != nil {
 		t.Fatal(err)

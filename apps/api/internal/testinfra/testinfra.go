@@ -19,8 +19,9 @@ const (
 	RedisImage    = "redis:8-alpine"
 )
 
-// Postgres starts a PostgreSQL container for the test and returns its URL.
-func Postgres(t testing.TB) string {
+// Postgres starts a PostgreSQL container for the test and returns its URL and
+// a function that stops the container (to simulate an outage).
+func Postgres(t testing.TB) (url string, stop func()) {
 	t.Helper()
 	skipIfShort(t)
 	ctx := context.Background()
@@ -34,15 +35,15 @@ func Postgres(t testing.TB) string {
 	if err != nil {
 		t.Fatalf("start postgres: %v", err)
 	}
-	url, err := c.ConnectionString(ctx, "sslmode=disable")
+	url, err = c.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return url
+	return url, stopper(t, c)
 }
 
-// Redis starts a Redis container for the test and returns its URL.
-func Redis(t testing.TB) string {
+// Redis starts a Redis container for the test and returns its URL and a stop function.
+func Redis(t testing.TB) (url string, stop func()) {
 	t.Helper()
 	skipIfShort(t)
 	ctx := context.Background()
@@ -51,11 +52,20 @@ func Redis(t testing.TB) string {
 	if err != nil {
 		t.Fatalf("start redis: %v", err)
 	}
-	url, err := c.ConnectionString(ctx)
+	url, err = c.ConnectionString(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return url
+	return url, stopper(t, c)
+}
+
+func stopper(t testing.TB, c testcontainers.Container) func() {
+	return func() {
+		t.Helper()
+		if err := c.Stop(context.Background(), nil); err != nil {
+			t.Fatalf("stop container: %v", err)
+		}
+	}
 }
 
 // HangingServer returns the address of a TCP server that accepts connections

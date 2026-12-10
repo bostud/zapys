@@ -10,7 +10,8 @@ import (
 )
 
 func TestNewClient_ConnectsToRealRedis(t *testing.T) {
-	client, err := redis.NewClient(testinfra.Redis(t))
+	url, _ := testinfra.Redis(t)
+	client, err := redis.NewClient(url)
 	if err != nil {
 		t.Fatal(err)
 	}
