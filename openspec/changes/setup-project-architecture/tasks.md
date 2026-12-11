@@ -39,7 +39,7 @@
 ## 6. Міграції
 
 - [x] 6.1 Написати тест, що падає: `api migrate` застосовує вбудовані міграції до порожньої бази й повторно виконується без змін. Реалізувати підкоманду `migrate` (goose + embed)
-- [ ] 6.2 Додати першу міграцію-шаблон, яка створює схему модуля `health` (порожню), і документ з правилом «одна міграція змінює схему одного модуля, expand/contract». Перевірка: тест з 6.1 зелений, `make migrate` працює локально
+- [x] 6.2 Додати першу міграцію-шаблон, яка створює схему модуля `health` (порожню), і документ з правилом «одна міграція змінює схему одного модуля, expand/contract». Перевірка: тест з 6.1 зелений, `make migrate` працює локально
 
 ## 7. PWA-оболонка (web-pwa-shell, app-configuration)
 
@@ -47,14 +47,14 @@
 - [x] 7.2 Написати тести компонента індикатора з'єднання з MSW, що падають: 200 на `/api/healthz` → «з'єднано», помилка чи мережевий збій → «немає з'єднання». Реалізувати порт `ApiClient`, fetch-адаптер та індикатор
 - [x] 7.3 Написати тест банера оновлення, що падає: при `needRefresh` банер показано, натискання викликає `updateServiceWorker(true)`. Реалізувати через `vite-plugin-pwa` (`registerType: 'prompt'`)
 - [x] 7.4 Налаштувати manifest (назва, іконки 192 і 512, `display: standalone`, `start_url`) і Workbox (`NetworkOnly` для `/api/`). Перевірка: тест конфігурації збірки підтверджує правило `/api/` і наявність іконок у `dist/`
-- [ ] 7.5 Налаштувати Vite dev proxy `/api` → локальний API. Перевірка: `make dev` дає «з'єднано» в браузері
+- [x] 7.5 Налаштувати Vite dev proxy `/api` → локальний API. Перевірка: `make dev` дає «з'єднано» в браузері
 
 ## 8. Контейнери (container-runtime)
 
-- [ ] 8.1 Написати `apps/api/Dockerfile` (multi-stage → distroless nonroot). Перевірка: `docker run` образу без env виходить з кодом ≠ 0, а `docker inspect` показує nonroot-користувача
-- [ ] 8.2 Написати `apps/web/Dockerfile` (multi-stage → nginx-unprivileged) з entrypoint, що генерує `config.js` з `WEB_*`, і заголовками `no-cache` для `index.html`, `config.js`, `sw.js`. Перевірка: `curl` до контейнера з різними env повертає різний `config.js`
-- [ ] 8.3 Написати кореневий `compose.yaml` (postgres, redis, migrate, api, web з healthcheck і `depends_on: condition`). Перевірка: `make up` на чистому клоні дає 200 на `http://localhost:<web-port>/api/readyz`
-- [ ] 8.4 Перевірити збереження даних: після `make down && make up` дані тестової таблиці на іменованому томі залишаються
+- [x] 8.1 Написати `apps/api/Dockerfile` (multi-stage → distroless nonroot). Перевірка: `docker run` образу без env виходить з кодом ≠ 0, а `docker inspect` показує nonroot-користувача
+- [x] 8.2 Написати `apps/web/Dockerfile` (multi-stage → nginx-unprivileged) з entrypoint, що генерує `config.js` з `WEB_*`, і заголовками `no-cache` для `index.html`, `config.js`, `sw.js`. Перевірка: `curl` до контейнера з різними env повертає різний `config.js`
+- [x] 8.3 Написати кореневий `compose.yaml` (postgres, redis, migrate, api, web з healthcheck і `depends_on: condition`). Перевірка: `make up` на чистому клоні дає 200 на `http://localhost:<web-port>/api/readyz`
+- [x] 8.4 Перевірити збереження даних: після `make down && make up` дані тестової таблиці на іменованому томі залишаються
 
 ## 9. E2E (web-pwa-shell, container-runtime)
 

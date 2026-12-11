@@ -1,0 +1,9 @@
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!migrations/
+**/*_test.go
+internal/testinfra/
+internal/archtest/

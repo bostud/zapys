@@ -206,3 +206,36 @@ func TestMigrate_FailsWhenDatabaseIsDown(t *testing.T) {
 		t.Fatalf("migrate must fail without a database; output:\n%s", out)
 	}
 }
+
+func TestHealthcheck_ReflectsLiveness(t *testing.T) {
+	port := freePort(t)
+	env := []string{
+		"API_HTTP_PORT=" + strconv.Itoa(port),
+		"API_POSTGRES_URL=postgres://u:p@127.0.0.1:1/db",
+		"API_REDIS_URL=redis://127.0.0.1:1/0",
+	}
+	check := func() error {
+		cmd := exec.Command(binary, "healthcheck")
+		cmd.Env = env
+		return cmd.Run()
+	}
+
+	if err := check(); err == nil {
+		t.Fatal("healthcheck must fail when nothing listens")
+	}
+
+	srv := exec.Command(binary, "serve")
+	srv.Env = env
+	if err := srv.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Process.Kill(); _ = srv.Wait() })
+
+	deadline := time.Now().Add(10 * time.Second)
+	for check() != nil {
+		if time.Now().After(deadline) {
+			t.Fatal("healthcheck never succeeded against a live server")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
