@@ -41,3 +41,6 @@ coverage/
 playwright-report/
 test-results/
 blob-report/
+
+# Local Claude Code config (machine-specific hooks and skills)
+.claude/
