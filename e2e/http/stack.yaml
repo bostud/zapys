@@ -1,0 +1,94 @@
+# HTTP end-to-end checks of the whole stack through the edge proxy, run by
+# go-api-tester (make test-e2e-http). Target: GO_API_TESTER_ALIAS_APP
+# (http://localhost:8080 locally; the staging/production origin after deploy).
+# Specs: service-health, container-runtime, web-pwa-shell (HTTP-observable parts).
+# go-api-tester asserts status codes only; bodies are covered by Go/Vitest tests.
+
+tests:
+  # --- service-health ---------------------------------------------------------
+  - test_unique_name: "api-liveness"
+    name: "GET /api/healthz is 200 through the edge"
+    api_address: "@APP/api/healthz"
+    method: "GET"
+    expected_result:
+      status_code: 200
+
+  - test_unique_name: "api-readiness"
+    name: "GET /api/readyz is 200 with PostgreSQL and Redis up"
+    api_address: "@APP/api/readyz"
+    method: "GET"
+    depends_on: ["api-liveness"]
+    expected_result:
+      status_code: 200
+
+  - test_unique_name: "api-health-get-only"
+    name: "POST /api/healthz is rejected (405)"
+    api_address: "@APP/api/healthz"
+    method: "POST"
+    depends_on: ["api-liveness"]
+    expected_result:
+      status_code: 405
+
+  - test_unique_name: "api-unknown-route"
+    name: "Unknown /api/ path is answered by the API (404), not the SPA"
+    api_address: "@APP/api/does-not-exist"
+    method: "GET"
+    depends_on: ["api-liveness"]
+    expected_result:
+      status_code: 404
+
+  # --- web-pwa-shell / container-runtime: web image served via edge -----------
+  - test_unique_name: "web-index"
+    name: "PWA shell index is served"
+    api_address: "@APP/"
+    method: "GET"
+    expected_result:
+      status_code: 200
+
+  - test_unique_name: "web-spa-fallback"
+    name: "Client-side route falls back to the shell"
+    api_address: "@APP/some/client/route"
+    method: "GET"
+    depends_on: ["web-index"]
+    expected_result:
+      status_code: 200
+
+  - test_unique_name: "web-runtime-config"
+    name: "Runtime config /config.js is generated at container start"
+    api_address: "@APP/config.js"
+    method: "GET"
+    depends_on: ["web-index"]
+    expected_result:
+      status_code: 200
+
+  - test_unique_name: "web-manifest"
+    name: "Web app manifest is served"
+    api_address: "@APP/manifest.webmanifest"
+    method: "GET"
+    depends_on: ["web-index"]
+    expected_result:
+      status_code: 200
+
+  - test_unique_name: "web-service-worker"
+    name: "Service worker script is served"
+    api_address: "@APP/sw.js"
+    method: "GET"
+    depends_on: ["web-index"]
+    expected_result:
+      status_code: 200
+
+  - test_unique_name: "web-icon-192"
+    name: "Manifest icon 192x192 is served"
+    api_address: "@APP/icons/icon-192.png"
+    method: "GET"
+    depends_on: ["web-manifest"]
+    expected_result:
+      status_code: 200
+
+  - test_unique_name: "web-icon-512"
+    name: "Manifest icon 512x512 is served"
+    api_address: "@APP/icons/icon-512.png"
+    method: "GET"
+    depends_on: ["web-manifest"]
+    expected_result:
+      status_code: 200

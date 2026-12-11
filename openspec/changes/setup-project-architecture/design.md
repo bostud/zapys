@@ -184,7 +184,7 @@ sequenceDiagram
 | PostgreSQL | `pgx/v5` pool, без ORM | Явний SQL в адаптерах. Чи додавати `sqlc`, вирішимо з першим модулем, що має дані |
 | Міграції | `goose`, SQL-файли вбудовані через `embed`, підкоманда `api migrate` | Один бінарник для serve і migrate. golang-migrate теж підійшов би |
 | Redis | `go-redis/v9` | Стандарт де-факто |
-| Тести | `go test` + `testcontainers-go` для адаптерів | Реальні PostgreSQL і Redis замість моків (специфікація delivery-pipeline) |
+| Тести | `go test` + `testcontainers-go` для адаптерів; go-api-tester для HTTP e2e | Реальні PostgreSQL і Redis замість моків (специфікація delivery-pipeline) |
 | Лінтер | `golangci-lint` (з `forbidigo`, `depguard` як додатковий захист меж) | |
 
 ### D6. Технології web
@@ -193,8 +193,11 @@ sequenceDiagram
 2. `vite-plugin-pwa` (Workbox) з `registerType: 'prompt'`: оновлення лише після підтвердження користувача.
 3. Workbox precache для оболонки та правило `NetworkOnly` для `/api/` (специфікація web-pwa-shell).
 4. Модулі web мають ту саму логіку, що й API: `domain` → `application` (порти, наприклад `ApiClient`) → `infrastructure` (fetch-адаптер) → `ui`.
-5. Тести: Vitest + Testing Library для компонентів і хуків, MSW для імітації API на рівні мережі, Playwright для e2e (офлайн, оновлення, встановлюваність через перевірку manifest і service worker).
+5. Тести: Vitest + Testing Library для компонентів і хуків, MSW для імітації API на рівні мережі.
 6. Локально Vite dev server проксує `/api` на API, тож запити йдуть з того самого origin, як і в production.
+7. E2E проти compose-стека через edge-проксі, двома інструментами:
+   - [go-api-tester](https://github.com/bostud/go-api-tester) (YAML-сценарії в `e2e/http/`, запуск через `go run` із зафіксованим комітом) для всього, що видно по HTTP: health-ендпоінти, маршрутизація `/api/`, manifest, іконки, `config.js`, SPA fallback. Він перевіряє лише статус-коди, тож тіла відповідей покривають Go- і Vitest-тести;
+   - Playwright лише для сценаріїв, які потребують браузера: офлайн-оболонка, `/api/` не віддається з кешу service worker'а, контрольоване оновлення.
 
 ### D7. Цикл розробки (TDD)
 
@@ -233,7 +236,7 @@ Workflow:
    - `api`: lint, unit, integration, archtest;
    - `web`: lint, typecheck, vitest, build;
    - `images`: збирання обох образів без push;
-   - `e2e`: `docker compose up` + Playwright.
+   - `e2e`: `docker compose up` + go-api-tester (HTTP) + Playwright (браузерні сценарії PWA).
 2. `pipeline.yml` запускається на `push` у `dev`/`main`:
    1. викликає `ci.yml`;
    2. `publish` пушить образи `ghcr.io/<owner>/zapys-{api,web}:<sha>`;
