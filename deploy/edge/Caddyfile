@@ -1,0 +1,27 @@
+# Edge proxy for staging and production (container-runtime spec: HTTPS at the edge).
+# Caddy obtains and renews TLS certificates automatically and redirects HTTP to HTTPS.
+# Same routing as the local stack (deploy/local/Caddyfile).
+{
+	email {$ACME_EMAIL}
+}
+
+(app) {
+	encode zstd gzip
+	header -Server
+	handle /api/* {
+		reverse_proxy {args[0]}-api:8000
+	}
+	handle {
+		reverse_proxy {args[0]}-web:8080
+	}
+}
+
+{$PRODUCTION_DOMAIN} {
+	import app production
+}
+
+{$STAGING_DOMAIN} {
+	import app staging
+	# Keep staging out of search engines.
+	header X-Robots-Tag "noindex, nofollow"
+}

@@ -269,7 +269,7 @@ sequenceDiagram
 ```
 
 1. На VPS для кожного оточення є каталог `/opt/zapys/<env>/` з `.env`, який створюють вручну за `.env.example`. CI секрети застосунку не змінює.
-2. Секрети GitHub Environment: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `APP_DOMAIN`. VPS отримує доступ до GHCR через `docker login` з read-only токеном (налаштовується одноразово).
+2. GitHub Environment: секрети `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS` і змінна (не секрет) `APP_DOMAIN`. Після перевірки readyz `deploy.yml` запускає HTTP smoke-тести go-api-tester проти домену оточення. VPS отримує доступ до GHCR через `docker login` з read-only токеном (налаштовується одноразово).
 3. `compose.yaml` оточення бере образи з тегом `${IMAGE_TAG}`, а `name: zapys-<env>` ізолює контейнери, томи й мережі.
 4. Edge Caddy (`deploy/edge/`) є окремим compose-проєктом на хості. Він приєднується до зовнішніх мереж `zapys-staging` і `zapys-production` і маршрутизує домени: `/api/*` → `api`, решта → `web`.
 

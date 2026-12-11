@@ -69,11 +69,11 @@
 
 ## 11. Розгортання (delivery-pipeline, container-runtime)
 
-- [ ] 11.1 Написати `deploy/compose.yaml` (`name: zapys-${ENV}`, образи `ghcr.io/...:${IMAGE_TAG}`, окремі томи й мережа, ліміти пам'яті, сервіс `migrate`). Перевірка: `docker compose config` валідний для обох оточень
-- [ ] 11.2 Написати `deploy/edge/compose.yaml` і `Caddyfile` (два домени, `/api/*` → api, решта → web, HTTP → HTTPS). Перевірка: `caddy validate` проходить
-- [ ] 11.3 Написати `.github/workflows/deploy.yml` (`workflow_call`: scp compose, `IMAGE_TAG`, pull, migrate, `up -d --wait`, readyz до 60 с, `concurrency: deploy-<env>` без скасування). Перевірка: `actionlint` проходить
-- [ ] 11.4 Написати `.github/workflows/pipeline.yml` (push у `dev`/`main` → `ci.yml` → publish у GHCR з тегом SHA → `deploy.yml` з `staging` або `production`). Перевірка: `actionlint` проходить
-- [ ] 11.5 Написати `.github/workflows/rollback.yml` (`workflow_dispatch`: `environment`, `sha` → `deploy.yml` без збирання). Перевірка: `actionlint` проходить
+- [x] 11.1 Написати `deploy/compose.yaml` (`name: zapys-${ENV}`, образи `ghcr.io/...:${IMAGE_TAG}`, окремі томи й мережа, ліміти пам'яті, сервіс `migrate`). Перевірка: `docker compose config` валідний для обох оточень
+- [x] 11.2 Написати `deploy/edge/compose.yaml` і `Caddyfile` (два домени, `/api/*` → api, решта → web, HTTP → HTTPS). Перевірка: `caddy validate` проходить
+- [x] 11.3 Написати `.github/workflows/deploy.yml` (`workflow_call`: scp compose, `IMAGE_TAG`, pull, migrate, `up -d --wait`, readyz до 60 с, `concurrency: deploy-<env>` без скасування). Перевірка: `actionlint` проходить
+- [x] 11.4 Написати `.github/workflows/pipeline.yml` (push у `dev`/`main` → `ci.yml` → publish у GHCR з тегом SHA → `deploy.yml` з `staging` або `production`). Перевірка: `actionlint` проходить
+- [x] 11.5 Написати `.github/workflows/rollback.yml` (`workflow_dispatch`: `environment`, `sha` → `deploy.yml` без збирання). Перевірка: `actionlint` проходить
 - [ ] 11.6 Описати в `docs/deployment.md` одноразове налаштування VPS, GitHub Environments і секретів, процедуру відкату. Перевірка: інструкцію пройдено на чистому VPS у групі 12
 
 ## 12. Інфраструктура та інтеграційна перевірка

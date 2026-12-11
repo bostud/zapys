@@ -1,0 +1,56 @@
+# Manual rollback (delivery-pipeline spec): redeploys an already published image
+# tag to staging or production without rebuilding. Migrations are expand/contract,
+# so an older release runs against the current schema (apps/api/migrations/README.md).
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to roll back
+        required: true
+        type: choice
+        options: [staging, production]
+      sha:
+        description: Full commit SHA of a previously deployed release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify images exist
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      registry: ${{ steps.check.outputs.registry }}
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: check
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-char commit SHA"; exit 1; }
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          for app in api web; do
+            docker manifest inspect "$registry/zapys-$app:$SHA" >/dev/null \
+              || { echo "::error::$registry/zapys-$app:$SHA not found"; exit 1; }
+          done
+          echo "registry=$registry" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: verify
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: ${{ inputs.environment }}
+      image_tag: ${{ inputs.sha }}
+      image_registry: ${{ needs.verify.outputs.registry }}
+    secrets: inherit
