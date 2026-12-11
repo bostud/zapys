@@ -2,17 +2,19 @@
 
 ## Вимоги
 
-- Docker (з Compose v2)
-- Go (версія з `apps/api/go.mod`)
-- Node.js 24 + pnpm (`corepack enable`)
+- Docker з Compose v2, а користувач має бути в групі `docker`.
+- Go: версія з `apps/api/go.mod` або новіша. Старіший Go 1.21+ сам завантажить потрібний toolchain.
+- Node.js 24 і pnpm через corepack: `corepack enable`. Без root, коли Node встановлено в `/usr/local`, використовуйте `corepack enable --install-directory ~/.local/bin`.
+
+`make doctor` перевіряє все це, а також `.env` і зайнятість портів 5432, 6379, 8000, 8080, 5173.
 
 ## Перший запуск
 
-1. `cp .env.example .env`
-2. `make up`: збирає образи й піднімає PostgreSQL, Redis, міграції, API та web.
+1. `make doctor`
+2. `make up`. Якщо `.env` немає, команда створить його з `.env.example` зі значеннями для локальної розробки. Потім вона збирає образи й піднімає PostgreSQL, Redis, міграції, API, web і edge-проксі.
 3. Відкрити `http://localhost:8080`. Індикатор має показати «з'єднано».
 
-Для швидкого циклу розробки використовуйте `make dev`: PostgreSQL і Redis працюють у Docker, API запускається через `go run`, а web через Vite dev server з проксі `/api`.
+Для швидкого циклу розробки використовуйте `make dev`: PostgreSQL і Redis працюють у Docker, API запускається через `go run` на `:8000`, а web через Vite dev server на `http://localhost:5173` з проксі `/api`. Залежності web pnpm встановлює автоматично перед першим запуском. `Ctrl+C` зупиняє API і Vite, а `make down` зупиняє контейнери.
 
 ## Цикл TDD
 
@@ -30,6 +32,7 @@
 | Команда | Що робить |
 |---|---|
 | `make help` | Список цілей |
+| `make doctor` | Перевірка інструментів, `.env` і портів |
 | `make dev` | PostgreSQL і Redis у Docker, API (`go run`) і web (Vite) локально |
 | `make up` / `make down` | Повний стек у Docker (`compose.yaml`) |
 | `make test` | Усі тести API і web |
@@ -60,3 +63,12 @@ flowchart LR
 - Межі модулів і шарів описані в [ADR-0002](adr/0002-hexagonal-architecture.md) і [ADR-0003](adr/0003-module-isolation.md). Їх перевіряє `apps/api/internal/archtest`.
 - Конфігурація описана в [ADR-0004](adr/0004-env-config.md). Нова змінна оточення додається до `internal/config` і `.env.example` в одній зміні.
 - Міграції пишуться за схемою expand/contract, і кожна змінює схему лише одного модуля. Деталі в [apps/api/migrations/README.md](../apps/api/migrations/README.md).
+
+## Якщо щось не працює
+
+| Симптом | Причина й рішення |
+|---|---|
+| `make` пише `Go is not working: 'go version' printed ''` | `go` на PATH нічого не виконує. Наприклад, `/snap/bin/go` всередині іншого snap (VS Code snap) може не мати доступу до виводу. Вкажіть робочий Go: `make dev GO=/usr/local/go/bin/go` або виправте PATH. |
+| `port is already allocated` при `make up` / `make dev` | Порт зайнятий іншим сервісом (локальний PostgreSQL, Redis тощо). `make doctor` покаже, який саме. Зупиніть той сервіс або змініть `WEB_PORT` у `.env`. |
+| `pnpm: command not found` | Виконайте `corepack enable` (див. «Вимоги»). |
+| `readyz` повертає 503 | Перевірте `docker compose ps` і `docker compose logs api`. Скоріше за все, PostgreSQL чи Redis ще стартують або паролі в `.env` не збігаються з URL підключення. |
