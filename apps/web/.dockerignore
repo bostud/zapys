@@ -7,3 +7,5 @@ test-results
 e2e
 Dockerfile
 .dockerignore
+playwright.config.ts
+tsconfig.e2e.json
