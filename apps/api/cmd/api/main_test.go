@@ -37,6 +37,17 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// authEnv holds the required sign-in settings; the provider is never
+// contacted by these tests (discovery happens lazily on the first sign-in).
+func authEnv() []string {
+	return []string{
+		"API_PUBLIC_URL=http://localhost:5173",
+		"API_OIDC_ISSUER_URL=http://127.0.0.1:1/default",
+		"API_OIDC_CLIENT_ID=test-client",
+		"API_OIDC_CLIENT_SECRET=test-secret",
+	}
+}
+
 func freePort(t *testing.T) int {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -107,11 +118,11 @@ func TestServe_ReadyWithRealDependenciesAndGracefulExit(t *testing.T) {
 	port := freePort(t)
 
 	cmd := exec.Command(binary, "serve")
-	cmd.Env = []string{
+	cmd.Env = append([]string{
 		"API_HTTP_PORT=" + strconv.Itoa(port),
 		"API_POSTGRES_URL=" + pgURL,
 		"API_REDIS_URL=" + redisURL,
-	}
+	}, authEnv()...)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
 	if err := cmd.Start(); err != nil {
@@ -157,7 +168,7 @@ func TestServe_ReadyWithRealDependenciesAndGracefulExit(t *testing.T) {
 func TestMigrate_AppliesEmbeddedMigrationsIdempotently(t *testing.T) {
 	pgURL, _ := testinfra.Postgres(t)
 	redisURL, _ := testinfra.Redis(t)
-	env := []string{"API_POSTGRES_URL=" + pgURL, "API_REDIS_URL=" + redisURL}
+	env := append([]string{"API_POSTGRES_URL=" + pgURL, "API_REDIS_URL=" + redisURL}, authEnv()...)
 
 	for run := 1; run <= 2; run++ {
 		cmd := exec.Command(binary, "migrate")
@@ -198,10 +209,10 @@ func TestMigrate_AppliesEmbeddedMigrationsIdempotently(t *testing.T) {
 
 func TestMigrate_FailsWhenDatabaseIsDown(t *testing.T) {
 	cmd := exec.Command(binary, "migrate")
-	cmd.Env = []string{
+	cmd.Env = append([]string{
 		"API_POSTGRES_URL=postgres://u:p@127.0.0.1:1/db?sslmode=disable&connect_timeout=2",
 		"API_REDIS_URL=redis://127.0.0.1:1/0",
-	}
+	}, authEnv()...)
 	if out, err := cmd.CombinedOutput(); err == nil {
 		t.Fatalf("migrate must fail without a database; output:\n%s", out)
 	}
@@ -209,11 +220,11 @@ func TestMigrate_FailsWhenDatabaseIsDown(t *testing.T) {
 
 func TestHealthcheck_ReflectsLiveness(t *testing.T) {
 	port := freePort(t)
-	env := []string{
+	env := append([]string{
 		"API_HTTP_PORT=" + strconv.Itoa(port),
 		"API_POSTGRES_URL=postgres://u:p@127.0.0.1:1/db",
 		"API_REDIS_URL=redis://127.0.0.1:1/0",
-	}
+	}, authEnv()...)
 	check := func() error {
 		cmd := exec.Command(binary, "healthcheck")
 		cmd.Env = env

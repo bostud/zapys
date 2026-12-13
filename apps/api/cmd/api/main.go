@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+	_ "time/tzdata" // IANA zones of organizations; the distroless image has no zoneinfo
 
 	"github.com/bostud/zapys/apps/api/internal/bootstrap"
 	"github.com/bostud/zapys/apps/api/internal/config"

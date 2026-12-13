@@ -17,13 +17,25 @@ export default defineConfig({
     serviceWorkers: 'allow',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /update\.spec\.ts/ },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: /(update|organization)\.spec\.ts/,
+    },
+    // Deletes the shared test user's organization (onboarding), so it must not
+    // overlap specs that expect one.
+    {
+      name: 'onboarding',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /organization\.spec\.ts/,
+      dependencies: ['chromium'],
+    },
     // Changes the deployed web container, so it runs alone after everything else.
     {
       name: 'update',
       use: { ...devices['Desktop Chrome'] },
       testMatch: /update\.spec\.ts/,
-      dependencies: ['chromium'],
+      dependencies: ['onboarding'],
     },
   ],
 })

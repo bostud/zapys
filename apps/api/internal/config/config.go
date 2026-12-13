@@ -17,6 +17,7 @@ type Config struct {
 	Redis    Redis
 	Health   Health
 	Log      Log
+	Auth     Auth
 }
 
 type HTTP struct {
@@ -41,6 +42,28 @@ type Health struct {
 type Log struct {
 	Level slog.Level
 }
+
+// Auth configures sign-in with an OpenID Connect provider (Google) and sessions.
+type Auth struct {
+	// PublicURL is the portal's origin (scheme://host[:port]) as browsers see
+	// it: the OAuth redirect URI is built from it and Origin is checked against it.
+	PublicURL string
+	// OIDCIssuerURL is the provider's issuer: https://accounts.google.com in
+	// staging/production, the mock provider locally.
+	OIDCIssuerURL string
+	// OIDCBackchannelURL optionally replaces the issuer host for server-to-server
+	// calls (discovery, token, JWKS) when the API reaches the provider at a
+	// different address than browsers do, e.g. inside docker compose.
+	OIDCBackchannelURL string
+	OIDCClientID       string
+	OIDCClientSecret   Secret
+	// SessionTTL is the idle lifetime of a session; activity extends it.
+	SessionTTL time.Duration
+}
+
+// SecureCookies reports whether cookies must carry the Secure attribute: true
+// whenever the portal is served over HTTPS.
+func (a Auth) SecureCookies() bool { return strings.HasPrefix(a.PublicURL, "https://") }
 
 // maxCheckTimeout keeps GET /api/readyz under its 2s budget.
 const maxCheckTimeout = 2 * time.Second
@@ -69,6 +92,14 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		},
 		Log: Log{
 			Level: l.logLevel("API_LOG_LEVEL", slog.LevelInfo),
+		},
+		Auth: Auth{
+			PublicURL:          l.origin("API_PUBLIC_URL"),
+			OIDCIssuerURL:      l.httpURL("API_OIDC_ISSUER_URL", true),
+			OIDCBackchannelURL: l.httpURL("API_OIDC_BACKCHANNEL_URL", false),
+			OIDCClientID:       l.requiredString("API_OIDC_CLIENT_ID"),
+			OIDCClientSecret:   l.secret("API_OIDC_CLIENT_SECRET"),
+			SessionTTL:         l.duration("API_SESSION_TTL", 720*time.Hour, 8760*time.Hour),
 		},
 	}
 	if len(l.errs) > 0 {
@@ -160,6 +191,53 @@ func (l *loader) secretURL(name string, schemes ...string) Secret {
 		return ""
 	}
 	return Secret(raw)
+}
+
+func (l *loader) requiredString(name string) string {
+	raw, ok := l.get(name)
+	if !ok {
+		l.fail(name, "is required")
+	}
+	return raw
+}
+
+// secret is required and never echoed.
+func (l *loader) secret(name string) Secret {
+	return Secret(l.requiredString(name))
+}
+
+// httpURL reads an http(s) URL with a host; a path is allowed.
+func (l *loader) httpURL(name string, required bool) string {
+	raw, ok := l.get(name)
+	if !ok {
+		if required {
+			l.fail(name, "is required")
+		}
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		l.fail(name, "must be an http or https URL with a host")
+		return ""
+	}
+	return strings.TrimSuffix(raw, "/")
+}
+
+// origin reads a required http(s) origin: scheme and host only, an optional
+// trailing slash, no path or query. It is returned without the slash.
+func (l *loader) origin(name string) string {
+	raw, ok := l.get(name)
+	if !ok {
+		l.fail(name, "is required")
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		l.fail(name, "must be an http or https origin like https://zapys.example (no path)")
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func (l *loader) logLevel(name string, def slog.Level) slog.Level {

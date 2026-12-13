@@ -32,8 +32,8 @@ check-go:
 	@out="$$($(GO) version 2>&1)"; case "$$out" in "go version go1."*) ;; \
 	  *) echo "Go is not working: '$(GO) version' printed '$$out'. Run 'make doctor' or pass GO=/path/to/go." >&2; exit 1 ;; esac
 
-dev: .env check-go ## Postgres+Redis in Docker, API (go run) and web (Vite) locally
-	docker compose up -d --wait postgres redis
+dev: .env check-go ## Postgres, Redis and mock sign-in in Docker, API (go run) and web (Vite) locally
+	docker compose up -d --wait postgres redis oidc
 	$(MAKE) migrate
 	@$(LOAD_ENV); trap 'kill 0' EXIT; \
 	  (cd $(API_DIR) && $(GO) run ./cmd/api serve) & \

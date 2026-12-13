@@ -1,0 +1,53 @@
+import type { ReactNode } from 'react'
+import { PeopleSection } from '../../modules/people/ui/PeopleSection'
+import { CalendarIcon, PeopleIcon, SalesIcon, ServicesIcon, StorageIcon } from './icons'
+import { Calendar, Sales, Services, Storage } from './OrganizationSections'
+
+export type Section = {
+  id: string
+  path: string
+  title: string
+  icon: () => ReactNode
+  element: ReactNode
+}
+
+/** Workspace sections in navigation order (workspace spec). */
+export const sections: Section[] = [
+  {
+    id: 'calendar',
+    path: '/calendar',
+    title: 'Календар',
+    icon: CalendarIcon,
+    element: <Calendar />,
+  },
+  {
+    id: 'people',
+    path: '/people',
+    title: 'Люди',
+    icon: PeopleIcon,
+    element: <PeopleSection />,
+  },
+  {
+    id: 'services',
+    path: '/services',
+    title: 'Послуги',
+    icon: ServicesIcon,
+    element: <Services />,
+  },
+  {
+    id: 'storage',
+    path: '/storage',
+    title: 'Склад',
+    icon: StorageIcon,
+    element: <Storage />,
+  },
+  {
+    id: 'sales',
+    path: '/sales',
+    title: 'Продажі',
+    icon: SalesIcon,
+    element: <Sales />,
+  },
+]
+
+export const DEFAULT_SECTION_PATH = '/calendar'

@@ -34,10 +34,18 @@ fi
 if pv=$(pnpm --version 2>/dev/null); then ok "pnpm $pv"; else bad "pnpm not found; run: corepack enable  (without root: corepack enable --install-directory ~/.local/bin)"; fi
 
 # Local configuration
-if [ -f .env ]; then ok ".env present"; else warn ".env missing; make up / make dev create it from .env.example"; fi
+if [ -f .env ]; then
+  ok ".env present"
+  # A .env created before a new variable appeared in .env.example lacks it;
+  # required ones stop the API from starting.
+  missing=$(comm -23 <(grep -oE '^[A-Z0-9_]+=' .env.example | sort -u) <(grep -oE '^[A-Z0-9_]+=' .env | sort -u) | tr -d '=' | tr '\n' ' ')
+  if [ -n "$missing" ]; then bad ".env lacks variables from .env.example: $missing(copy them from .env.example)"; fi
+else
+  warn ".env missing; make up / make dev create it from .env.example"
+fi
 
 # Host ports used by the local stack and make dev
-for port in 5432 6379 8000 8080 5173; do
+for port in 5432 6379 8000 8080 8081 5173; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
     warn "port $port is in use (fine if it is this project's stack; otherwise stop the other service)"
   fi

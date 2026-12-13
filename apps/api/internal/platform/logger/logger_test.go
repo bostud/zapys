@@ -31,20 +31,23 @@ func TestNew_WritesJSONAtConfiguredLevel(t *testing.T) {
 }
 
 func TestNew_NeverLogsSecretValues(t *testing.T) {
-	cfg, err := config.Load(func(k string) (string, bool) {
-		return map[string]string{
-			"API_POSTGRES_URL": "postgres://u:pg-secret@db/zapys",
-			"API_REDIS_URL":    "redis://:redis-secret@cache:6379/0",
-		}[k], k == "API_POSTGRES_URL" || k == "API_REDIS_URL"
-	})
+	env := map[string]string{
+		"API_POSTGRES_URL":       "postgres://u:pg-secret@db/zapys",
+		"API_REDIS_URL":          "redis://:redis-secret@cache:6379/0",
+		"API_PUBLIC_URL":         "http://localhost:5173",
+		"API_OIDC_ISSUER_URL":    "http://localhost:8081/default",
+		"API_OIDC_CLIENT_ID":     "zapys-local",
+		"API_OIDC_CLIENT_SECRET": "oidc-secret",
+	}
+	cfg, err := config.Load(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
 	if err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
 	log := logger.New(&buf, slog.LevelDebug)
-	log.Info("config loaded", "config", cfg, "pg", cfg.Postgres.URL, "redis", cfg.Redis)
+	log.Info("config loaded", "config", cfg, "pg", cfg.Postgres.URL, "redis", cfg.Redis, "auth", cfg.Auth)
 
-	if out := buf.String(); strings.Contains(out, "pg-secret") || strings.Contains(out, "redis-secret") {
+	if out := buf.String(); strings.Contains(out, "pg-secret") || strings.Contains(out, "redis-secret") || strings.Contains(out, "oidc-secret") {
 		t.Fatalf("secret leaked: %s", out)
 	}
 }

@@ -23,8 +23,12 @@ func lookupFrom(env map[string]string) func(string) (string, bool) {
 
 func validEnv() map[string]string {
 	return map[string]string{
-		"API_POSTGRES_URL": "postgres://zapys:pg-pass@localhost:5432/zapys?sslmode=disable",
-		"API_REDIS_URL":    "redis://:redis-pass@localhost:6379/0",
+		"API_POSTGRES_URL":       "postgres://zapys:pg-pass@localhost:5432/zapys?sslmode=disable",
+		"API_REDIS_URL":          "redis://:redis-pass@localhost:6379/0",
+		"API_PUBLIC_URL":         "http://localhost:5173",
+		"API_OIDC_ISSUER_URL":    "http://localhost:8081/default",
+		"API_OIDC_CLIENT_ID":     "zapys-local",
+		"API_OIDC_CLIENT_SECRET": "oidc-pass",
 	}
 }
 
@@ -39,6 +43,13 @@ func TestLoad_ValidEnvAppliesDefaults(t *testing.T) {
 		Redis:    config.Redis{URL: config.Secret(validEnv()["API_REDIS_URL"])},
 		Health:   config.Health{CheckTimeout: time.Second},
 		Log:      config.Log{Level: slog.LevelInfo},
+		Auth: config.Auth{
+			PublicURL:        "http://localhost:5173",
+			OIDCIssuerURL:    "http://localhost:8081/default",
+			OIDCClientID:     "zapys-local",
+			OIDCClientSecret: config.Secret("oidc-pass"),
+			SessionTTL:       720 * time.Hour,
+		},
 	}
 	if cfg != want {
 		t.Fatalf("config mismatch\n got: %#v\nwant: %#v", cfg, want)
@@ -80,6 +91,10 @@ func TestLoad_InvalidValues(t *testing.T) {
 		"API_HEALTH_CHECK_TIMEOUT":  "3s", // readiness must answer within 2s
 		"API_LOG_LEVEL":             "loud",
 		"API_REDIS_URL":             "http://localhost:6379",
+		"API_PUBLIC_URL":            "ftp://zapys.example",
+		"API_OIDC_ISSUER_URL":       "accounts.google.com",
+		"API_OIDC_BACKCHANNEL_URL":  "oidc:8080",
+		"API_SESSION_TTL":           "-1h",
 	}
 	for name, value := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -95,7 +110,44 @@ func TestLoad_ReportsAllErrorsAtOnce(t *testing.T) {
 	env := map[string]string{"API_HTTP_PORT": "70000"}
 
 	_, err := config.Load(lookupFrom(env))
-	assertInvalidVars(t, err, "API_HTTP_PORT", "API_POSTGRES_URL", "API_REDIS_URL")
+	assertInvalidVars(t, err, "API_HTTP_PORT", "API_POSTGRES_URL", "API_REDIS_URL",
+		"API_PUBLIC_URL", "API_OIDC_ISSUER_URL", "API_OIDC_CLIENT_ID", "API_OIDC_CLIENT_SECRET")
+}
+
+func TestLoad_AuthExplicitValues(t *testing.T) {
+	env := validEnv()
+	env["API_PUBLIC_URL"] = "https://zapys.example/"
+	env["API_OIDC_ISSUER_URL"] = "https://accounts.google.com"
+	env["API_OIDC_BACKCHANNEL_URL"] = "http://oidc:8080/default"
+	env["API_SESSION_TTL"] = "48h"
+
+	cfg, err := config.Load(lookupFrom(env))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	a := cfg.Auth
+	if a.PublicURL != "https://zapys.example" || a.OIDCIssuerURL != "https://accounts.google.com" ||
+		a.OIDCBackchannelURL != "http://oidc:8080/default" || a.SessionTTL != 48*time.Hour {
+		t.Fatalf("auth values not applied: %#v", a)
+	}
+}
+
+func TestLoad_PublicURLMustBeAnOrigin(t *testing.T) {
+	for _, v := range []string{"https://zapys.example/app", "https://zapys.example?x=1", "https://"} {
+		env := validEnv()
+		env["API_PUBLIC_URL"] = v
+		_, err := config.Load(lookupFrom(env))
+		assertInvalidVars(t, err, "API_PUBLIC_URL")
+	}
+}
+
+func TestAuth_SecureCookiesFollowPublicURLScheme(t *testing.T) {
+	if (config.Auth{PublicURL: "http://localhost:5173"}).SecureCookies() {
+		t.Error("http public URL must not set Secure cookies")
+	}
+	if !(config.Auth{PublicURL: "https://zapys.example"}).SecureCookies() {
+		t.Error("https public URL must set Secure cookies")
+	}
 }
 
 func TestLoad_ErrorNeverContainsSecretValue(t *testing.T) {
@@ -127,7 +179,7 @@ func TestSecret_NeverRendered(t *testing.T) {
 		"slog": logBuf.String(),
 	}
 	for format, out := range outputs {
-		if strings.Contains(out, "pg-pass") || strings.Contains(out, "redis-pass") {
+		if strings.Contains(out, "pg-pass") || strings.Contains(out, "redis-pass") || strings.Contains(out, "oidc-pass") {
 			t.Errorf("%s output leaks secret: %s", format, out)
 		}
 	}
@@ -139,7 +191,8 @@ func TestSecret_NeverRendered(t *testing.T) {
 func TestVariables_ListsEveryVariable(t *testing.T) {
 	want := []string{
 		"API_HEALTH_CHECK_TIMEOUT", "API_HTTP_PORT", "API_HTTP_SHUTDOWN_TIMEOUT", "API_LOG_LEVEL",
-		"API_POSTGRES_MAX_CONNS", "API_POSTGRES_URL", "API_REDIS_URL",
+		"API_OIDC_BACKCHANNEL_URL", "API_OIDC_CLIENT_ID", "API_OIDC_CLIENT_SECRET", "API_OIDC_ISSUER_URL",
+		"API_POSTGRES_MAX_CONNS", "API_POSTGRES_URL", "API_PUBLIC_URL", "API_REDIS_URL", "API_SESSION_TTL",
 	}
 	got := config.Variables()
 	slices.Sort(got)

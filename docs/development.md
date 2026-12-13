@@ -6,7 +6,7 @@
 - Go: версія з `apps/api/go.mod` або новіша. Старіший Go 1.21+ сам завантажить потрібний toolchain.
 - Node.js 24 і pnpm через corepack: `corepack enable`. Без root, коли Node встановлено в `/usr/local`, використовуйте `corepack enable --install-directory ~/.local/bin`.
 
-`make doctor` перевіряє все це, а також `.env` і зайнятість портів 5432, 6379, 8000, 8080, 5173.
+`make doctor` перевіряє все це, а також `.env` (наявність усіх змінних з `.env.example`) і зайнятість портів 5432, 6379, 8000, 8080, 8081, 5173.
 
 ## Перший запуск
 
@@ -15,6 +15,19 @@
 3. Відкрити `http://localhost:8080`. Індикатор має показати «з'єднано».
 
 Для швидкого циклу розробки використовуйте `make dev`: PostgreSQL і Redis працюють у Docker, API запускається через `go run` на `:8000`, а web через Vite dev server на `http://localhost:5173` з проксі `/api`. Залежності web pnpm встановлює автоматично перед першим запуском. `Ctrl+C` зупиняє API і Vite, а `make down` зупиняє контейнери.
+
+## Вхід локально
+
+Замість Google локально працює mock-провайдер OpenID Connect, сервіс `oidc` у `compose.yaml` на `http://localhost:8081`. Його піднімають і `make dev`, і `make up`. Форми логіну немає: натискання «Увійти через Google» одразу входить як тестовий користувач із [deploy/local/oidc.json](../deploy/local/oidc.json) («Локальний розробник», `dev@zapys.local`, підтверджений email). Щоб перевірити інший акаунт, змініть `sub`, `email` чи `name` у цьому файлі й виконайте `docker compose restart oidc`. Новий `sub` означає нового користувача.
+
+- `make dev`: портал на `http://localhost:5173`, `API_PUBLIC_URL` з `.env` вказує саме туди.
+- `make up`: портал на `http://localhost:8080` (`WEB_PORT`); `compose.yaml` сам підставляє `API_PUBLIC_URL` і внутрішню адресу провайдера (`API_OIDC_BACKCHANNEL_URL`).
+
+Браузерні e2e (`make test-e2e-browser`) входять тим самим тестовим користувачем і видаляють його організацію, щоб пройти онбординг. Тому після них локальний стек знову попросить створити організацію.
+
+Запити, що змінюють дані (`POST`, `PUT`, `PATCH`, `DELETE`), API приймає лише із заголовком `Origin`, рівним `API_PUBLIC_URL`. Для ручних перевірок через curl додавайте `-H "Origin: http://localhost:5173"`.
+
+**Якщо `.env` створено до появи входу**, API не стартує з помилкою на кшталт `API_PUBLIC_URL: required`. Допишіть у `.env` блок `Sign-in` з `.env.example` або видаліть `.env`, і `make up`/`make dev` створить його знову.
 
 ## Цикл TDD
 
@@ -71,4 +84,6 @@ flowchart LR
 | `make` пише `Go is not working: 'go version' printed ''` | `go` на PATH нічого не виконує. Наприклад, `/snap/bin/go` всередині іншого snap (VS Code snap) може не мати доступу до виводу. Вкажіть робочий Go: `make dev GO=/usr/local/go/bin/go` або виправте PATH. |
 | `port is already allocated` при `make up` / `make dev` | Порт зайнятий іншим сервісом (локальний PostgreSQL, Redis тощо). `make doctor` покаже, який саме. Зупиніть той сервіс або змініть `WEB_PORT` у `.env`. |
 | `pnpm: command not found` | Виконайте `corepack enable` (див. «Вимоги»). |
+| API не стартує: `API_PUBLIC_URL: required` (чи інша `API_OIDC_*`) | `.env` старіший за вхід через Google. Скопіюйте блок `Sign-in` з `.env.example` у `.env`. |
+| Після «Увійти через Google» сторінка `localhost:8081` не відкривається | Не запущено mock-провайдер: `docker compose up -d --wait oidc`. |
 | `readyz` повертає 503 | Перевірте `docker compose ps` і `docker compose logs api`. Скоріше за все, PostgreSQL чи Redis ще стартують або паролі в `.env` не збігаються з URL підключення. |

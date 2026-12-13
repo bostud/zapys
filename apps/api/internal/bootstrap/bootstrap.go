@@ -13,7 +13,14 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/bostud/zapys/apps/api/internal/config"
+	"github.com/bostud/zapys/apps/api/internal/modules/calendar"
 	"github.com/bostud/zapys/apps/api/internal/modules/health"
+	"github.com/bostud/zapys/apps/api/internal/modules/identity"
+	"github.com/bostud/zapys/apps/api/internal/modules/organization"
+	"github.com/bostud/zapys/apps/api/internal/modules/people"
+	"github.com/bostud/zapys/apps/api/internal/modules/sales"
+	"github.com/bostud/zapys/apps/api/internal/modules/services"
+	"github.com/bostud/zapys/apps/api/internal/modules/storage"
 	"github.com/bostud/zapys/apps/api/internal/platform/httpserver"
 	"github.com/bostud/zapys/apps/api/internal/platform/postgres"
 	"github.com/bostud/zapys/apps/api/internal/platform/redis"
@@ -42,11 +49,53 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		return nil, err
 	}
 
-	mux := http.NewServeMux()
-	health.New(health.Deps{Postgres: pool, Redis: rdb, CheckTimeout: cfg.Health.CheckTimeout}).RegisterHTTP(mux)
-
-	return &App{cfg: cfg, log: log, pool: pool, redis: rdb, handler: mux}, nil
+	return &App{cfg: cfg, log: log, pool: pool, redis: rdb, handler: routes(cfg, log, pool, rdb)}, nil
 }
+
+// routes builds the API's HTTP surface:
+//   - public: health and sign-in (user-auth spec, "Захищені ендпоінти API");
+//   - everything else under /api/ requires a session, so unknown routes answer
+//     401 to anonymous clients and 404 only once signed in;
+//   - state-changing requests must come from the portal's own origin (CSRF).
+func routes(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, rdb *goredis.Client) http.Handler {
+	public := http.NewServeMux()
+	health.New(health.Deps{Postgres: pool, Redis: rdb, CheckTimeout: cfg.Health.CheckTimeout}).RegisterHTTP(public)
+
+	id := identity.New(identity.Deps{
+		Postgres: pool,
+		Redis:    rdb,
+		OIDC: identity.OIDC{
+			IssuerURL:      cfg.Auth.OIDCIssuerURL,
+			BackchannelURL: cfg.Auth.OIDCBackchannelURL,
+			ClientID:       cfg.Auth.OIDCClientID,
+			ClientSecret:   cfg.Auth.OIDCClientSecret.Reveal(),
+		},
+		PublicURL:     cfg.Auth.PublicURL,
+		SessionTTL:    cfg.Auth.SessionTTL,
+		SecureCookies: cfg.Auth.SecureCookies(),
+		Log:           log,
+	})
+	id.RegisterHTTP(public)
+
+	// Modules with user data register their routes here.
+	protected := http.NewServeMux()
+	org := organization.New(organization.Deps{Postgres: pool, Log: log})
+	org.RegisterHTTP(protected)
+
+	// Organization data (people, calendar, services, storage, sales): every
+	// request runs as the user's organization, which only the session decides.
+	data := http.NewServeMux()
+	protected.Handle("/api/", org.RequireOrganization(data))
+
+	registerData(data, pool, log)
+	public.Handle("/api/", id.RequireUser(protected))
+
+	return httpserver.RequireSameOrigin(cfg.Auth.PublicURL, public)
+}
+
+// Handler is the API's root HTTP handler (without the logging middleware the
+// server adds).
+func (a *App) Handler() http.Handler { return a.handler }
 
 // Serve runs the HTTP server until ctx is cancelled, then shuts down gracefully.
 func (a *App) Serve(ctx context.Context) error {
@@ -65,4 +114,31 @@ func (a *App) Close() {
 // Migrate applies all pending database migrations.
 func Migrate(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	return postgres.Migrate(ctx, cfg.Postgres.URL.Reveal(), migrations.FS, log)
+}
+
+// registerData wires the organization data modules to each other (ADR-0003:
+// only here) and mounts their endpoints on data.
+func registerData(data *http.ServeMux, pool *pgxpool.Pool, log *slog.Logger) {
+	ppl := people.New(people.Deps{Postgres: pool, Log: log})
+	ppl.RegisterHTTP(data)
+	svcs := services.New(services.Deps{Postgres: pool, Log: log})
+	svcs.RegisterHTTP(data)
+	cal := calendar.New(calendar.Deps{
+		Postgres: pool, Log: log,
+		People: calendarPeople{ppl}, Services: calendarServices{svcs},
+	})
+	cal.RegisterHTTP(data)
+	// The calendar is the visit source of people and services.
+	ppl.SetActivitySources(peopleVisits{cal: cal, svcs: svcs}, nil)
+	svcs.SetUsageSource(servicesUsage{cal})
+	stock := storage.New(storage.Deps{Postgres: pool, Log: log})
+	stock.RegisterHTTP(data)
+	sold := sales.New(sales.Deps{
+		Postgres: pool, Log: log,
+		People: salesPeople{ppl}, Storage: salesStorage{stock},
+	})
+	sold.RegisterHTTP(data)
+	// Sales are the sales source of people and storage.
+	ppl.SetActivitySources(nil, peopleSales{sold})
+	stock.SetSalesSource(storageSales{sold})
 }

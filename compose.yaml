@@ -8,6 +8,11 @@ x-api-env: &api-env
     # Containers reach dependencies by service name, not localhost.
     API_POSTGRES_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
     API_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    # The portal is served by edge here, not by the Vite dev server.
+    API_PUBLIC_URL: http://localhost:${WEB_PORT:-8080}
+    # Browsers reach the mock provider on localhost:8081 (the issuer in .env);
+    # the API container reaches it by service name.
+    API_OIDC_BACKCHANNEL_URL: http://oidc:8080/default
 
 services:
   postgres:
@@ -36,6 +41,17 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Mock OpenID Connect provider standing in for Google (local and e2e only):
+  # signs everyone in as the test user from deploy/local/oidc.json, no prompt.
+  oidc:
+    image: ghcr.io/navikt/mock-oauth2-server:8.0.1
+    environment:
+      JSON_CONFIG_PATH: /config/oidc.json
+      LOG_LEVEL: WARN
+    volumes: [./deploy/local/oidc.json:/config/oidc.json:ro]
+    ports: ["127.0.0.1:8081:8080"] # issuer for browsers: http://localhost:8081/default
+    restart: unless-stopped
 
   migrate:
     build: ./apps/api

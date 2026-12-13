@@ -47,13 +47,38 @@ flowchart LR
    EOF
    docker compose up -d
    ```
-7. Для кожного оточення створити `/opt/zapys/<env>/.env` за зразком `.env.example`:
+7. Створити OAuth client для входу через Google (див. [Вхід через Google](#вхід-через-google)).
+8. Для кожного оточення створити `/opt/zapys/<env>/.env` за зразком `.env.example`:
    - паролі генеруються як `openssl rand -hex 32`, бо вони вставляються в URL підключення і мають бути URL-безпечними;
    - `API_LOG_LEVEL=info`;
+   - вхід: `API_PUBLIC_URL=https://<домен оточення>`, `API_OIDC_ISSUER_URL=https://accounts.google.com`, `API_OIDC_CLIENT_ID` і `API_OIDC_CLIENT_SECRET` з OAuth client; `API_OIDC_BACKCHANNEL_URL` не задавати;
+   - `API_SESSION_TTL` за потреби (типово `720h`);
    - `WEB_ENVIRONMENT` не потрібна, бо її задає `ENV` з `.deploy.env`;
    - `chmod 600 .env`.
 
    Якщо обов'язкової змінної немає, API не стартує, і розгортання стає червоним на кроці перевірки готовності.
+
+## Вхід через Google
+
+Портал входить через OpenID Connect. Локально й у CI замість Google працює mock-провайдер (сервіс `oidc` у `compose.yaml`), а на VPS використовується Google.
+
+1. **Google Cloud Console → APIs & Services → OAuth consent screen.** Тип *External*, назва застосунку, email підтримки, scopes `openid`, `email`, `profile` (нечутливі, перевірка Google не потрібна). Поки застосунок у статусі *Testing*, увійти можуть лише додані тестові користувачі. Для відкритої реєстрації переведіть його в *In production*.
+2. **Credentials → Create credentials → OAuth client ID**, тип *Web application*. Можна мати один client на обидва оточення або окремі (рекомендовано: секрет staging тоді не відкриває production).
+   - *Authorized JavaScript origins* не потрібні, бо вхід іде через редирект сервера.
+   - *Authorized redirect URIs*: по одному на кожен домен, рівно `<API_PUBLIC_URL>/api/auth/google/callback`, наприклад `https://staging.example.com/api/auth/google/callback` і `https://example.com/api/auth/google/callback`.
+3. Client ID і client secret записати в `.env` відповідного оточення (`API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET`, крок 8 вище). Секрет зберігається лише на сервері, у GitHub він не потрібен.
+
+| Змінна | Staging / production |
+|---|---|
+| `API_PUBLIC_URL` | `https://<домен оточення>`, без шляху й кінцевого `/`. Має збігатися з `APP_DOMAIN`. З `https` cookie сесії отримує `Secure` |
+| `API_OIDC_ISSUER_URL` | `https://accounts.google.com` |
+| `API_OIDC_BACKCHANNEL_URL` | не задається |
+| `API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET` | з OAuth client (секрет) |
+| `API_SESSION_TTL` | тривалість сесії без активності, типово `720h` |
+
+Сесії зберігаються в Redis оточення під ключами `identity:session:*`. Щоб примусово розлогінити всіх, видаліть ці ключі (`redis-cli --scan --pattern 'identity:session:*'` + `del`). Зміна client secret діючих сесій не анулює.
+
+Якщо після розгортання вхід завершується `/sign-in?error=failed`, перевірте в `docker compose logs api`, чи redirect URI у Google точно збігається з `API_PUBLIC_URL` + `/api/auth/google/callback`.
 
 ## Налаштування GitHub
 
