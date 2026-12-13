@@ -1,0 +1,109 @@
+# Deploys already published images to one environment over SSH (delivery-pipeline,
+# container-runtime specs). Called by pipeline.yml (after CI + publish) and
+# rollback.yml (an existing tag, no build).
+#
+# GitHub Environment (staging | production):
+#   secrets: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS
+#   vars:    APP_DOMAIN (e.g. staging.zapys.example)
+# Server: /opt/zapys/<environment>/.env prepared by hand (docs/deployment.md).
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: staging or production
+        required: true
+        type: string
+      image_tag:
+        description: Image tag to deploy (full commit SHA)
+        required: true
+        type: string
+      image_registry:
+        description: e.g. ghcr.io/<owner>
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy → ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: https://${{ vars.APP_DOMAIN }}
+    # One deploy per environment at a time; queued runs wait instead of cancelling.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      IMAGE_REGISTRY: ${{ inputs.image_registry }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate inputs
+        run: |
+          case "$TARGET_ENV" in staging|production) ;; *) echo "invalid environment: $TARGET_ENV"; exit 1;; esac
+          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "image_tag must be a full commit SHA"; exit 1; }
+          [[ "$IMAGE_REGISTRY" =~ ^ghcr\.io/[a-z0-9._-]+$ ]] || { echo "invalid image_registry"; exit 1; }
+          [ -n "$APP_DOMAIN" ] || { echo "vars.APP_DOMAIN is not set for $TARGET_ENV"; exit 1; }
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n' \
+            "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
+
+      - name: Upload compose file and release tag
+        run: |
+          dir="/opt/zapys/$TARGET_ENV"
+          scp deploy/compose.yaml "target:$dir/compose.yaml"
+          # Client-side expansion of $dir is intended; TARGET_ENV is validated above.
+          # shellcheck disable=SC2029
+          printf 'ENV=%s\nIMAGE_REGISTRY=%s\nIMAGE_TAG=%s\n' "$TARGET_ENV" "$IMAGE_REGISTRY" "$IMAGE_TAG" \
+            | ssh target "cat > $dir/.deploy.env"
+
+      - name: Pull, migrate, start
+        # A failed migration stops here: the previous API version keeps running.
+        run: |
+          # Client-side expansion of TARGET_ENV is intended (validated above).
+          # shellcheck disable=SC2029
+          ssh target "set -eu
+            cd /opt/zapys/$TARGET_ENV
+            dc='docker compose --env-file .env --env-file .deploy.env'
+            \$dc pull --quiet
+            \$dc --profile migrate run --rm migrate
+            \$dc up -d --wait --wait-timeout 120 --remove-orphans
+            docker image prune -f --filter until=168h >/dev/null"
+
+      - name: Readiness check (60s)
+        run: |
+          url="https://$APP_DOMAIN/api/readyz"
+          for _ in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$url" || true)
+            if [ "$code" = "200" ]; then echo "ready: $url"; exit 0; fi
+            sleep 2
+          done
+          echo "::error::$url did not return 200 within 60s (last: $code)"
+          exit 1
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      - name: HTTP smoke tests (go-api-tester)
+        run: make test-e2e-http E2E_APP_URL="https://$APP_DOMAIN"

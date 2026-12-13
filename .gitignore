@@ -32,3 +32,15 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+graphify-out/
+# Web / Node
+node_modules/
+dist/
+dev-dist/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Local Claude Code config (machine-specific hooks and skills)
+.claude/

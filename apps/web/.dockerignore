@@ -1,0 +1,11 @@
+node_modules
+dist
+dev-dist
+coverage
+playwright-report
+test-results
+e2e
+Dockerfile
+.dockerignore
+playwright.config.ts
+tsconfig.e2e.json

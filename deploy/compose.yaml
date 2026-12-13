@@ -1,0 +1,96 @@
+# One environment (staging or production) on the VPS: /opt/zapys/<env>/compose.yaml.
+# Copied by .github/workflows/deploy.yml and run with:
+#   docker compose --env-file .env --env-file .deploy.env <cmd>
+# .env        app settings and secrets, managed by hand on the server (see .env.example)
+# .deploy.env ENV, IMAGE_REGISTRY and IMAGE_TAG, written by CI on every deploy
+# Isolation (container-runtime spec): own project name, volumes and internal network.
+name: zapys-${ENV:?ENV must be staging or production}
+
+x-api: &api
+  image: ${IMAGE_REGISTRY:?}/zapys-api:${IMAGE_TAG:?}
+  env_file: .env
+  environment:
+    API_POSTGRES_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+    API_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes: [postgres-data:/var/lib/postgresql]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?}", "--appendonly", "yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes: [redis-data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *logging
+
+  # One-shot; deploy.yml runs it before `up` so a failed migration stops the deploy.
+  migrate:
+    <<: *api
+    command: ["migrate"]
+    networks: [internal]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    profiles: [migrate]
+
+  api:
+    <<: *api
+    command: ["serve"]
+    networks:
+      internal: {}
+      edge:
+        aliases: ["${ENV}-api"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    mem_limit: 256m
+    restart: unless-stopped
+
+  web:
+    image: ${IMAGE_REGISTRY:?}/zapys-web:${IMAGE_TAG:?}
+    environment:
+      WEB_ENVIRONMENT: ${ENV}
+    networks:
+      edge:
+        aliases: ["${ENV}-web"]
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  postgres-data:
+  redis-data:
+
+networks:
+  internal: {}
+  # Created by the edge project (deploy/edge/compose.yaml).
+  edge:
+    name: zapys-${ENV}-edge
+    external: true

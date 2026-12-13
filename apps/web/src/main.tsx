@@ -1,0 +1,33 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter } from 'react-router'
+import { App } from './app/App'
+import './app/app.css'
+import { ConfigError, loadConfig } from './config'
+import { fetchAuthApi } from './modules/auth/infrastructure/fetchAuthApi'
+import { fetchOrganizationApi } from './modules/organization/infrastructure/fetchOrganizationApi'
+import { fetchHealthApi } from './modules/connection/infrastructure/fetchHealthApi'
+
+function readConfig() {
+  try {
+    return loadConfig()
+  } catch (err) {
+    return err instanceof ConfigError ? err : new ConfigError(String(err))
+  }
+}
+
+const root = document.getElementById('root')
+if (!root) throw new Error('#root element not found')
+
+createRoot(root).render(
+  <StrictMode>
+    <BrowserRouter>
+      <App
+        config={readConfig()}
+        healthApi={fetchHealthApi}
+        authApi={fetchAuthApi}
+        organizationApi={fetchOrganizationApi}
+      />
+    </BrowserRouter>
+  </StrictMode>,
+)

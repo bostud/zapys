@@ -1,0 +1,37 @@
+{
+  "_comment": "Sales spec examples, shared by the API (sales/domain) and the web app (modules/sales/domain). Amounts in minor units.",
+  "discounts": [
+    { "name": "no discount", "subtotal": 55000, "kind": "none", "discount": 0, "final": 55000 },
+    { "name": "10 % of 550,00", "subtotal": 55000, "kind": "percent", "percent": 10, "discount": 5500, "final": 49500 },
+    { "name": "a percent rounds half up", "subtotal": 999, "kind": "percent", "percent": 5, "discount": 50, "final": 949 },
+    { "name": "100 %", "subtotal": 55000, "kind": "percent", "percent": 100, "discount": 55000, "final": 0 },
+    { "name": "an amount", "subtotal": 55000, "kind": "amount", "amount": 5000, "discount": 5000, "final": 50000 },
+    { "name": "the whole subtotal off", "subtotal": 55000, "kind": "amount", "amount": 55000, "discount": 55000, "final": 0 },
+    { "name": "a final price of 500,00", "subtotal": 55000, "kind": "final_price", "finalPrice": 50000, "discount": 5000, "final": 50000 },
+    { "name": "an amount above the subtotal", "subtotal": 55000, "kind": "amount", "amount": 60000, "error": "discount" },
+    { "name": "a final price above the subtotal", "subtotal": 55000, "kind": "final_price", "finalPrice": 60000, "error": "discount" },
+    { "name": "a percent above 100", "subtotal": 55000, "kind": "percent", "percent": 101, "error": "discount" },
+    { "name": "a negative amount", "subtotal": 55000, "kind": "amount", "amount": -1, "error": "discount" }
+  ],
+  "allocations": [
+    { "name": "55,00 off 400,00 and 150,00", "total": 49500, "parts": [40000, 15000], "want": [36000, 13500] },
+    { "name": "no kopiyka is lost", "total": 100, "parts": [1, 1, 1], "want": [34, 33, 33] },
+    { "name": "the largest remainder gets the kopiyka", "total": 10, "parts": [1, 2], "want": [3, 7] },
+    { "name": "nothing to share", "total": 0, "parts": [0, 0], "want": [0, 0] },
+    { "name": "one line", "total": 49500, "parts": [55000], "want": [49500] }
+  ],
+  "profit": {
+    "name": "2 creams at 200,00 (cost 120,00) and 1 oil at 150,00 (cost 90,00), 10 % off",
+    "lines": [
+      { "quantity": 2, "unitPrice": 20000, "unitCost": 12000 },
+      { "quantity": 1, "unitPrice": 15000, "unitCost": 9000 }
+    ],
+    "percent": 10,
+    "subtotal": 55000,
+    "final": 49500,
+    "cost": 33000,
+    "profit": 16500,
+    "lineFinals": [36000, 13500],
+    "lineProfits": [12000, 4500]
+  }
+}

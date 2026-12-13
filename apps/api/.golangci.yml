@@ -1,0 +1,48 @@
+version: "2"
+
+linters:
+  enable:
+    - forbidigo
+    - depguard
+    - errorlint
+    - misspell
+    - bodyclose
+    - noctx
+    - sloglint
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: ^os\.(Getenv|LookupEnv|Environ)$
+          msg: "read environment only in internal/config (ADR-0004)"
+    depguard:
+      rules:
+        # ADR-0002: domain and app layers stay free of infrastructure.
+        # Finer rules (adapters, cross-module imports) live in internal/archtest.
+        inner-layers:
+          files:
+            - "**/internal/modules/*/domain/**"
+            - "**/internal/modules/*/app/**"
+          deny:
+            - pkg: github.com/bostud/zapys/apps/api/internal/platform
+              desc: "domain/app must not depend on platform (ADR-0002)"
+            - pkg: github.com/bostud/zapys/apps/api/internal/bootstrap
+              desc: "only bootstrap wires the app (ADR-0002)"
+            - pkg: github.com/bostud/zapys/apps/api/internal/config
+              desc: "modules receive config through bootstrap (ADR-0004)"
+            - pkg: github.com/jackc/pgx
+              desc: "database access belongs in adapters (ADR-0002)"
+            - pkg: github.com/redis/go-redis
+              desc: "redis access belongs in adapters (ADR-0002)"
+            - pkg: net/http
+              desc: "HTTP belongs in adapters (ADR-0002)"
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [forbidigo, noctx, errcheck]
+      - path: internal/config/
+        linters: [forbidigo]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

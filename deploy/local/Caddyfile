@@ -1,0 +1,9 @@
+# Local edge: same routing as staging/production (deploy/edge/Caddyfile), plain HTTP.
+:80 {
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}

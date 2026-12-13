@@ -1,0 +1,62 @@
+# Delivery pipeline (delivery-pipeline spec):
+#   push to dev  → CI → publish images (tag = commit SHA) → deploy staging
+#   push to main → CI → publish images (tag = commit SHA) → deploy production
+name: pipeline
+
+on:
+  push:
+    branches: [dev, main]
+
+# Runs on the same branch queue up; the later commit deploys last.
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: publish ${{ matrix.app }}
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        app: [api, web]
+    outputs:
+      registry: ${{ steps.registry.outputs.registry }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: registry
+        run: echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: apps/${{ matrix.app }}
+          push: true
+          tags: ${{ steps.registry.outputs.registry }}/zapys-${{ matrix.app }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  deploy:
+    needs: publish
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      image_tag: ${{ github.sha }}
+      image_registry: ${{ needs.publish.outputs.registry }}
+    secrets: inherit

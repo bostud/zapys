@@ -1,0 +1,17 @@
+schema: spec-driven
+
+# Project context: constraints for every OpenSpec artifact and workflow.
+context: |
+  Write all OpenSpec artifacts and ADRs in Ukrainian. Code, identifiers, file names,
+  commit messages and CLI commands stay in English.
+  Development is test-driven (TDD): every behavior change starts with a failing test.
+  Architecture decisions live in docs/adr/; new work must respect accepted ADRs
+  or propose a superseding ADR explicitly.
+
+rules:
+  design:
+    - Describe the design mainly through workflow diagrams (Mermaid flowchart, sequenceDiagram or stateDiagram in ```mermaid blocks)
+    - Describe each process as a numbered list of steps (actor → action → result) rather than paragraphs of prose
+    - Keep prose to short context and trade-off notes around the diagrams and lists
+  tasks:
+    - Order tasks test-first; each implementation task is preceded by, or includes, writing the failing test for it

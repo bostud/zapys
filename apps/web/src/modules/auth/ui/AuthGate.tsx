@@ -1,0 +1,113 @@
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { Navigate, useLocation, useSearchParams } from 'react-router'
+import { NetworkError, onUnauthenticated } from '../../../shared/api/client'
+import type { AuthApi } from '../application/ports'
+import { safeReturnTo } from '../application/signInUrl'
+import { AuthContext, type AuthState, SIGN_IN_PATH, useAuthContext } from './authContext'
+import { SignInPage } from './SignInPage'
+
+/** Holds the session state for the whole shell. */
+export function AuthProvider({ api, children }: { api: AuthApi; children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({ kind: 'checking' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    api.me().then(
+      (user) => {
+        if (active) setState(user ? { kind: 'signedIn', user } : { kind: 'signedOut' })
+      },
+      (err: unknown) => {
+        // Offline (or the API is down): keep the user out of the sign-in flow,
+        // which cannot work without the network anyway.
+        if (active)
+          setState(err instanceof NetworkError ? { kind: 'offline' } : { kind: 'signedOut' })
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [api, attempt])
+
+  // Offline: check again as soon as the browser is back online.
+  const offline = state.kind === 'offline'
+  useEffect(() => {
+    if (!offline) return
+    const again = () => {
+      setState({ kind: 'checking' })
+      setAttempt((n) => n + 1)
+    }
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [offline])
+
+  // Any API call answering 401 means the session is gone.
+  useEffect(() => onUnauthenticated(() => setState({ kind: 'signedOut' })), [])
+
+  const retry = useCallback(() => {
+    setState({ kind: 'checking' })
+    setAttempt((n) => n + 1)
+  }, [])
+
+  const signOut = useCallback(async () => {
+    await api.logout()
+    setState({ kind: 'signedOut' })
+  }, [api])
+
+  return <AuthContext.Provider value={{ state, retry, signOut }}>{children}</AuthContext.Provider>
+}
+
+type RequireAuthProps = {
+  children: ReactNode
+  /** Rendered instead of the built-in offline state, e.g. inside the workspace frame. */
+  offline?: (retry: () => void) => ReactNode
+}
+
+/** Renders children only for a signed-in user; otherwise sign-in or offline state. */
+export function RequireAuth({ children, offline }: RequireAuthProps) {
+  const { state, retry } = useAuthContext()
+  const location = useLocation()
+  const [params] = useSearchParams()
+  const onSignInRoute = location.pathname === SIGN_IN_PATH
+
+  switch (state.kind) {
+    case 'checking':
+      return (
+        <p className="auth-checking" aria-busy="true">
+          Завантаження…
+        </p>
+      )
+    case 'offline':
+      if (offline) return offline(retry)
+      return (
+        <section className="auth-offline">
+          <h2>Немає з'єднання</h2>
+          <p>Не вдалося зв'язатися із сервером. Перевірте інтернет і спробуйте знову.</p>
+          <button type="button" onClick={retry}>
+            Спробувати знову
+          </button>
+        </section>
+      )
+    case 'signedOut':
+      return onSignInRoute ? (
+        <SignInPage returnTo={safeReturnTo(params.get('returnTo'))} error={params.get('error')} />
+      ) : (
+        <SignInPage returnTo={location.pathname + location.search} error={null} />
+      )
+    case 'signedIn':
+      return onSignInRoute ? (
+        <Navigate to={safeReturnTo(params.get('returnTo'))} replace />
+      ) : (
+        children
+      )
+  }
+}
+
+/** Provider and gate in one, for a standalone protected subtree. */
+export function AuthGate({ api, children }: { api: AuthApi; children: ReactNode }) {
+  return (
+    <AuthProvider api={api}>
+      <RequireAuth>{children}</RequireAuth>
+    </AuthProvider>
+  )
+}

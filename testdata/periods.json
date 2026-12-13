@@ -1,0 +1,90 @@
+{
+  "$comment": "Reporting-period examples shared by Go (apps/api/internal/platform/period) and Vitest (apps/web/src/shared/period). A case gives either a calendar date or an instant; from/to are in the organization's time zone, half-open [from, to). Spec: openspec reporting-periods.",
+  "cases": [
+    {
+      "name": "week containing a Sunday (spec: Тиждень з неділею)",
+      "tz": "Europe/Kyiv", "kind": "week", "date": "2026-03-29",
+      "from": "2026-03-23T00:00:00+02:00", "to": "2026-03-30T00:00:00+03:00",
+      "label": "23–29 березня 2026",
+      "previous": { "from": "2026-03-16T00:00:00+02:00", "to": "2026-03-23T00:00:00+02:00", "label": "16–22 березня 2026" },
+      "next": { "from": "2026-03-30T00:00:00+03:00", "to": "2026-04-06T00:00:00+03:00", "label": "30 березня – 5 квітня 2026" }
+    },
+    {
+      "name": "event at midnight 1 April belongs to April (spec: Подія на межі періоду)",
+      "tz": "Europe/Kyiv", "kind": "month", "instant": "2026-04-01T00:00:00+03:00",
+      "from": "2026-04-01T00:00:00+03:00", "to": "2026-05-01T00:00:00+03:00",
+      "label": "квітень 2026"
+    },
+    {
+      "name": "event at midnight 1 April belongs to Q2",
+      "tz": "Europe/Kyiv", "kind": "quarter", "instant": "2026-04-01T00:00:00+03:00",
+      "from": "2026-04-01T00:00:00+03:00", "to": "2026-07-01T00:00:00+03:00",
+      "label": "II квартал 2026"
+    },
+    {
+      "name": "last second of March is still March; previous month is February (spec: Попередній місяць)",
+      "tz": "Europe/Kyiv", "kind": "month", "instant": "2026-03-31T23:59:59+03:00",
+      "from": "2026-03-01T00:00:00+02:00", "to": "2026-04-01T00:00:00+03:00",
+      "label": "березень 2026",
+      "previous": { "from": "2026-02-01T00:00:00+02:00", "to": "2026-03-01T00:00:00+02:00", "label": "лютий 2026" }
+    },
+    {
+      "name": "spring DST day lasts 23 hours (spec: Перехід на літній час)",
+      "tz": "Europe/Kyiv", "kind": "day", "date": "2026-03-29",
+      "from": "2026-03-29T00:00:00+02:00", "to": "2026-03-30T00:00:00+03:00", "hours": 23,
+      "label": "29 березня 2026"
+    },
+    {
+      "name": "autumn DST day lasts 25 hours",
+      "tz": "Europe/Kyiv", "kind": "day", "date": "2026-10-25",
+      "from": "2026-10-25T00:00:00+03:00", "to": "2026-10-26T00:00:00+02:00", "hours": 25,
+      "label": "25 жовтня 2026"
+    },
+    {
+      "name": "02:00 UTC on 1 May is 30 April in New York (spec: Інший часовий пояс організації)",
+      "tz": "America/New_York", "kind": "day", "instant": "2026-05-01T02:00:00Z",
+      "from": "2026-04-30T00:00:00-04:00", "to": "2026-05-01T00:00:00-04:00",
+      "label": "30 квітня 2026"
+    },
+    {
+      "name": "02:00 UTC on 1 May is April in New York",
+      "tz": "America/New_York", "kind": "month", "instant": "2026-05-01T02:00:00Z",
+      "from": "2026-04-01T00:00:00-04:00", "to": "2026-05-01T00:00:00-04:00",
+      "label": "квітень 2026"
+    },
+    {
+      "name": "quarter by date (spec: Квартал за датою)",
+      "tz": "Europe/Kyiv", "kind": "quarter", "date": "2026-05-14",
+      "from": "2026-04-01T00:00:00+03:00", "to": "2026-07-01T00:00:00+03:00",
+      "label": "II квартал 2026",
+      "previous": { "from": "2026-01-01T00:00:00+02:00", "to": "2026-04-01T00:00:00+03:00", "label": "I квартал 2026" },
+      "next": { "from": "2026-07-01T00:00:00+03:00", "to": "2026-10-01T00:00:00+03:00", "label": "III квартал 2026" }
+    },
+    {
+      "name": "last quarter ends at the new year",
+      "tz": "Europe/Kyiv", "kind": "quarter", "date": "2026-11-30",
+      "from": "2026-10-01T00:00:00+03:00", "to": "2027-01-01T00:00:00+02:00",
+      "label": "IV квартал 2026",
+      "next": { "from": "2027-01-01T00:00:00+02:00", "to": "2027-04-01T00:00:00+03:00", "label": "I квартал 2027" }
+    },
+    {
+      "name": "week across two months",
+      "tz": "Europe/Kyiv", "kind": "week", "date": "2026-04-02",
+      "from": "2026-03-30T00:00:00+03:00", "to": "2026-04-06T00:00:00+03:00",
+      "label": "30 березня – 5 квітня 2026"
+    },
+    {
+      "name": "week across two years",
+      "tz": "Europe/Kyiv", "kind": "week", "date": "2026-12-31",
+      "from": "2026-12-28T00:00:00+02:00", "to": "2027-01-04T00:00:00+02:00",
+      "label": "28 грудня 2026 – 3 січня 2027"
+    },
+    {
+      "name": "year",
+      "tz": "Europe/Kyiv", "kind": "year", "date": "2026-06-15",
+      "from": "2026-01-01T00:00:00+02:00", "to": "2027-01-01T00:00:00+02:00",
+      "label": "2026",
+      "previous": { "from": "2025-01-01T00:00:00+02:00", "to": "2026-01-01T00:00:00+02:00", "label": "2025" }
+    }
+  ]
+}
