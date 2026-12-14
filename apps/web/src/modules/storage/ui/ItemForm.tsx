@@ -11,6 +11,7 @@ import {
   UNIT_MAX_LENGTH,
 } from '../domain/item'
 import { useFieldErrors } from './useFieldErrors'
+import { servicePath } from '../../../shared/routes'
 
 type Props = {
   /** The item being edited; absent when adding one (then with a quantity). */
@@ -72,7 +73,9 @@ export function ItemForm({ initial, onSubmit, onSaved }: Props) {
       {existing !== null && (
         <p role="alert" className="field-error">
           Такий товар уже є.{' '}
-          {existing && <Link to={`/storage/${existing}/receipt`}>Оформити надходження</Link>}
+          {existing && (
+            <Link to={servicePath(`/storage/${existing}/receipt`)}>Оформити надходження</Link>
+          )}
         </p>
       )}
 

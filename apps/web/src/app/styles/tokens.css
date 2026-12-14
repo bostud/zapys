@@ -1,0 +1,59 @@
+/* Design tokens (design-system spec). Colour values mirror
+   src/shared/ui/palette.ts; tokens.test.ts keeps them in step. */
+:root {
+  --color-bg: #f3f4f6;
+  --color-surface: #ffffff;
+  --color-border: #e3e6ea;
+  --color-text: #1f2933;
+  --color-muted: #5f6b7a;
+  --color-primary: #0e5a52;
+  --color-primary-soft: #e2f1ee;
+  --color-on-primary: #ffffff;
+  --color-accent: #f5a524;
+  --color-on-accent: #1f2933;
+  --color-danger: #b42318;
+  --color-on-danger: #ffffff;
+  --color-success: #166534;
+  --color-cancelled-bg: #e5e7eb;
+  --color-cancelled-text: #4b5563;
+
+  --event-0-bg: #d3f0e4;
+  --event-0-edge: #2f9e6e;
+  --event-1-bg: #d6e6fb;
+  --event-1-edge: #3b7ddd;
+  --event-2-bg: #e6defb;
+  --event-2-edge: #7c5ce0;
+  --event-3-bg: #fde2cc;
+  --event-3-edge: #e07a2c;
+  --event-4-bg: #fad7e0;
+  --event-4-edge: #d9466f;
+  --event-5-bg: #f8edbe;
+  --event-5-edge: #c49a16;
+  --event-6-bg: #cdeef0;
+  --event-6-edge: #1a9ca1;
+  --event-7-bg: #e2f1ca;
+  --event-7-edge: #6e9f2a;
+
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-card: 20px;
+  --radius-tile: 26px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 4%), 0 4px 16px rgb(16 24 40 / 6%);
+  --shadow-raised: 0 8px 28px rgb(16 24 40 / 16%);
+  --focus-ring: 0 0 0 3px var(--color-surface), 0 0 0 5px var(--color-primary);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --tap: 44px;
+  --nav-height: 4rem;
+  --sidebar-width: 15rem;
+}

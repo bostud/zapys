@@ -9,8 +9,8 @@ import { fakeCalendarApi } from './testKit'
 
 // Wednesday 2026-05-13 12:00 in Kyiv.
 const NOW = new Date('2026-05-13T09:00:00Z')
-const open = (path = '/calendar/compare') =>
-  renderWithRouter(<CalendarSection tz="Europe/Kyiv" now={NOW} />, path, '/calendar/*')
+const open = (path = '/service/calendar/compare') =>
+  renderWithRouter(<CalendarSection tz="Europe/Kyiv" now={NOW} />, path, '/service/calendar/*')
 const location = () => screen.getByTestId('location').textContent
 
 const uah = (amount: number): Money => ({ amount, currency: 'UAH' })
@@ -110,11 +110,11 @@ const metricRow = (name: string) =>
 describe('ComparisonView', () => {
   it('is reached from the calendar tabs', async () => {
     fakeCalendarApi([], growth)
-    open('/calendar')
+    open('/service/calendar')
     const tabs = screen.getByRole('navigation', { name: 'Вкладки календаря' })
     await userEvent.click(within(tabs).getByRole('link', { name: 'Порівняння' }))
     expect(await screen.findByRole('table', { name: 'Метрики' })).toBeInTheDocument()
-    expect(location()).toMatch(/^\/calendar\/compare/)
+    expect(location()).toMatch(/^\/service\/calendar\/compare/)
   })
 
   it('compares this week with the previous one by default', async () => {
@@ -154,7 +154,7 @@ describe('ComparisonView', () => {
 
   it('compares any two periods of the same kind, kept in the address', async () => {
     const api = fakeCalendarApi([], growth)
-    open('/calendar/compare?period=month&a=2026-05-01&b=2025-05-01')
+    open('/service/calendar/compare?period=month&a=2026-05-01&b=2025-05-01')
     await screen.findByRole('table', { name: 'Метрики' })
     expect(lastQuery(api)).toMatchObject({ period: 'month', a: '2026-05-01', b: '2025-05-01' })
     expect(screen.getByRole('group', { name: 'Період B' })).toHaveTextContent('травень 2025')

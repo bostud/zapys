@@ -18,6 +18,7 @@ import {
 import { ItemNotFound } from './ItemPage'
 import { useItem, useReceive, useWriteOff } from './queries'
 import { useFieldErrors } from './useFieldErrors'
+import { servicePath } from '../../../shared/routes'
 
 /** A whole number above zero, or null. */
 function parseQuantity(text: string): number | null {
@@ -35,7 +36,7 @@ function ForItem({ title, children }: { title: string; children: (item: Item) =>
       {(item) => (
         <section className="section">
           <p>
-            <Link to={`/storage/${item.id}`}>← {item.name}</Link>
+            <Link to={servicePath(`/storage/${item.id}`)}>← {item.name}</Link>
           </p>
           <h2>
             {title}: {item.name}
@@ -90,7 +91,7 @@ function ReceiptForm({ item }: { item: Item }) {
     if (amount !== null) input[costKey] = amount
     setFailed(false)
     receive.mutateAsync(input).then(
-      () => navigate(`/storage/${item.id}`),
+      () => navigate(servicePath(`/storage/${item.id}`)),
       (err: unknown) => {
         const fields = fieldErrorCodes(err)
         if (fields) setErrors(fields)
@@ -176,7 +177,7 @@ function WriteOffForm({ item }: { item: Item }) {
     const input: WriteOffInput = { quantity: qty, reason }
     if (comment.trim()) input.comment = comment.trim()
     writeOff.mutateAsync(input).then(
-      () => navigate(`/storage/${item.id}`),
+      () => navigate(servicePath(`/storage/${item.id}`)),
       (err: unknown) => {
         const fields = fieldErrorCodes(err)
         if (fields) setErrors(fields)

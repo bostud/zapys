@@ -3,16 +3,19 @@ import { safeReturnTo, signInUrl } from './signInUrl'
 
 describe('signInUrl', () => {
   it('encodes the return path', () => {
-    expect(signInUrl('/people?q=Олена')).toBe(
-      `/api/auth/google/start?returnTo=${encodeURIComponent('/people?q=Олена')}`,
+    expect(signInUrl('/service/people?q=Олена')).toBe(
+      `/api/auth/google/start?returnTo=${encodeURIComponent('/service/people?q=Олена')}`,
     )
   })
 })
 
 describe('safeReturnTo', () => {
-  it.each(['/', '/calendar?view=week', '/people/42#notes'])('keeps portal path %s', (p) => {
-    expect(safeReturnTo(p)).toBe(p)
-  })
+  it.each(['/', '/service/calendar?view=week', '/service/people/42#notes'])(
+    'keeps portal path %s',
+    (p) => {
+      expect(safeReturnTo(p)).toBe(p)
+    },
+  )
 
   it.each([
     null,

@@ -6,8 +6,8 @@ import { SalesSection } from './SalesSection'
 import { fakeSalesApi } from './testKit'
 
 const NOW = new Date('2026-05-13T09:00:00Z')
-const open = (path = '/sales/s1') =>
-  renderWithRouter(<SalesSection tz="Europe/Kyiv" now={NOW} />, path, '/sales/*')
+const open = (path = '/service/sales/s1') =>
+  renderWithRouter(<SalesSection tz="Europe/Kyiv" now={NOW} />, path, '/service/sales/*')
 const text = (el: Element) => el.textContent!.replace(/\u00a0/g, ' ')
 
 const sale = {
@@ -27,7 +27,10 @@ describe('SalePage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Продаж 10.05.2026 12:30' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Олена Коваль' })).toHaveAttribute('href', '/people/p1')
+    expect(screen.getByRole('link', { name: 'Олена Коваль' })).toHaveAttribute(
+      'href',
+      '/service/people/p1',
+    )
 
     const lines = screen.getByRole('table', { name: 'Позиції' })
     const rows = within(lines.querySelector('tbody')!).getAllByRole('row')
@@ -85,7 +88,7 @@ describe('SalePage', () => {
 
   it('says when there is no such sale', async () => {
     fakeSalesApi([])
-    open('/sales/nope')
+    open('/service/sales/nope')
     expect(await screen.findByText('Продаж не знайдено.')).toBeInTheDocument()
   })
 })

@@ -7,10 +7,13 @@ import FullCalendar from '@fullcalendar/react'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { NARROW, useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { ofDate, periodLabel } from '../../../shared/period/period'
 import { slotStart, todayIn, zonedParts } from '../application/time'
 import { type CalendarRecord, type CalendarViewKind, parseView } from '../domain/record'
+import { serviceColor } from '../domain/serviceColor'
 import { useRecords } from './queries'
+import { DayStrip } from './DayStrip'
 import { RecordEditor } from './RecordEditor'
 
 type Props = {
@@ -47,12 +50,30 @@ type Editor =
  */
 export function CalendarView({ tz, now }: Props) {
   const [params, setParams] = useSearchParams()
-  const view = parseView(params.get('view')) ?? 'week'
+  // Without a view in the address: a day on phones, a week on wider screens.
+  const narrow = useMediaQuery(NARROW)
+  const view = parseView(params.get('view')) ?? (narrow ? 'day' : 'week')
   const date = params.get('date') ?? todayIn(tz, now)
   const ref = useRef<FullCalendar>(null)
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
   const records = useRecords(range)
+
+  // A person chosen before the slot (calendar spec «Запис для вибраної людини»).
+  const personId = params.get('person')
+  const personName = params.get('personName')
+  const chosen =
+    personId && personName ? { id: personId, fullName: personName, archived: false } : null
+  const forgetPerson = () =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('person')
+        next.delete('personName')
+        return next
+      },
+      { replace: true },
+    )
 
   // A changed address (a link, back/forward) moves the calendar.
   useEffect(() => {
@@ -95,7 +116,9 @@ export function CalendarView({ tz, now }: Props) {
         start: r.startsAt,
         end: r.endsAt,
         title: `${r.personName} · ${r.serviceName}`,
-        classNames: r.status === 'cancelled' ? ['is-cancelled'] : [],
+        // Colour by service; cancelled records are grey (calendar spec).
+        classNames:
+          r.status === 'cancelled' ? ['is-cancelled'] : [`ev-${serviceColor(r.serviceId)}`],
         extendedProps: { record: r },
       })),
     [records.data],
@@ -134,6 +157,22 @@ export function CalendarView({ tz, now }: Props) {
           ))}
         </div>
       </div>
+      {chosen && (
+        <div className="calendar-hint" role="status">
+          <span>Оберіть час для запису: {chosen.fullName}</span>
+          <button type="button" onClick={forgetPerson}>
+            Скасувати
+          </button>
+        </div>
+      )}
+      {narrow && view === 'day' && (
+        <DayStrip
+          date={date}
+          today={todayIn(tz, now)}
+          // Moves the calendar like the toolbar does; the address follows it.
+          onPick={(d) => api()?.changeView(FC_VIEW.day, d)}
+        />
+      )}
       <FullCalendar
         ref={ref}
         plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin, luxonPlugin]}
@@ -175,6 +214,8 @@ export function CalendarView({ tz, now }: Props) {
         <RecordEditor
           tz={tz}
           start={editor.start}
+          person={chosen ?? undefined}
+          onSaved={chosen ? forgetPerson : undefined}
           anchor={editor.anchor}
           onClose={() => setEditor(null)}
         />

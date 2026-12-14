@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { NetworkError, onUnauthenticated } from '../../../shared/api/client'
+import { SERVICE } from '../../../shared/routes'
 import type { AuthApi } from '../application/ports'
 import { safeReturnTo } from '../application/signInUrl'
 import { AuthContext, type AuthState, SIGN_IN_PATH, useAuthContext } from './authContext'
@@ -69,6 +70,8 @@ export function RequireAuth({ children, offline }: RequireAuthProps) {
   const location = useLocation()
   const [params] = useSearchParams()
   const onSignInRoute = location.pathname === SIGN_IN_PATH
+  // Sign-in without a requested address leads into the workspace.
+  const back = safeReturnTo(params.get('returnTo') ?? SERVICE)
 
   switch (state.kind) {
     case 'checking':
@@ -90,17 +93,22 @@ export function RequireAuth({ children, offline }: RequireAuthProps) {
       )
     case 'signedOut':
       return onSignInRoute ? (
-        <SignInPage returnTo={safeReturnTo(params.get('returnTo'))} error={params.get('error')} />
+        <SignInPage returnTo={back} error={params.get('error')} />
       ) : (
         <SignInPage returnTo={location.pathname + location.search} error={null} />
       )
     case 'signedIn':
-      return onSignInRoute ? (
-        <Navigate to={safeReturnTo(params.get('returnTo'))} replace />
-      ) : (
-        children
-      )
+      return onSignInRoute ? <Navigate to={back} replace /> : children
   }
+}
+
+/**
+ * The portal root "/": the service page for everyone. A guest signs in to the
+ * workspace; anyone else (signed in, still checking, offline) is led into it.
+ */
+export function ServiceLanding() {
+  const { state } = useAuthContext()
+  return <SignInPage returnTo={SERVICE} error={null} signedIn={state.kind !== 'signedOut'} />
 }
 
 /** Provider and gate in one, for a standalone protected subtree. */

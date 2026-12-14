@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
-import { DEFAULT_SECTION_PATH, sections } from './sections'
+import { servicePath } from '../../shared/routes'
+import { navItems } from './sections'
 
 /** Section routes inside the workspace frame. */
 export function WorkspaceLayout() {
@@ -11,13 +12,13 @@ export function WorkspaceLayout() {
   )
 }
 
-/** Section navigation (bottom on phones, side on wider screens) and content. */
+/** Navigation (a bottom tab bar on phones, a sidebar on wider screens) and content. */
 export function WorkspaceFrame({ children }: { children: ReactNode }) {
   return (
     <div className="workspace">
       <nav className="workspace__nav" aria-label="Розділи">
-        {sections.map(({ id, path, title, icon: Icon }) => (
-          <NavLink key={id} to={path} className="workspace__link">
+        {navItems.map(({ id, path, title, icon: Icon }) => (
+          <NavLink key={id} to={servicePath(path)} end={path === ''} className="workspace__link">
             <Icon />
             <span>{title}</span>
           </NavLink>
@@ -33,7 +34,7 @@ export function NotFound() {
     <section className="section">
       <h2>Сторінку не знайдено</h2>
       <p>Такої адреси немає в робочому просторі.</p>
-      <Link to={DEFAULT_SECTION_PATH}>До календаря</Link>
+      <Link to={servicePath()}>На головну</Link>
     </section>
   )
 }

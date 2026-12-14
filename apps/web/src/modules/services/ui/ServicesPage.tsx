@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
+import { TableScroll } from '../../../shared/ui/TableScroll'
 import { formatDate } from '../../../shared/format/date'
 import { formatMoney } from '../../../shared/format/money'
 import { dateParam } from '../../../shared/period/period'
@@ -8,6 +9,7 @@ import { QueryView } from '../../../shared/ui/QueryView'
 import { Empty } from '../../../shared/ui/states'
 import { formatDuration } from '../domain/service'
 import { useServicesList } from './queries'
+import { servicePath } from '../../../shared/routes'
 
 type Props = {
   /** The organization's time zone. */
@@ -37,7 +39,7 @@ export function ServicesPage({ tz, now }: Props) {
     <section className="section">
       <div className="section__toolbar">
         <h2>Послуги</h2>
-        <Link className="button" to="/services/new">
+        <Link className="button" to={servicePath('/services/new')}>
           Додати послугу
         </Link>
       </div>
@@ -69,41 +71,43 @@ export function ServicesPage({ tz, now }: Props) {
           return items.length === 0 ? (
             <Empty>{all ? 'Послуг ще немає.' : 'Активних послуг немає.'}</Empty>
           ) : (
-            <table aria-label="Послуги" className="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Назва</th>
-                  <th scope="col">Вартість</th>
-                  <th scope="col">Тривалість</th>
-                  <th scope="col">Статус</th>
-                  <th scope="col">Кількість</th>
-                  <th scope="col">Остання дата</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((s) => (
-                  <tr key={s.id} className={s.active ? undefined : 'is-inactive'}>
-                    <td data-label="Назва">
-                      <Link to={`/services/${s.id}/edit`}>{s.name}</Link>
-                    </td>
-                    <td data-label="Вартість">{formatMoney(s.price)}</td>
-                    <td data-label="Тривалість">{formatDuration(s.durationMinutes)}</td>
-                    <td data-label="Статус">
-                      {s.active ? 'активна' : <span className="badge">неактивна</span>}
-                    </td>
-                    <td data-label="Кількість">
-                      {s.usage.count}
-                      {s.usage.mostPopular && (
-                        <span className="badge badge--accent"> найпопулярніша</span>
-                      )}
-                    </td>
-                    <td data-label="Остання дата">
-                      {s.usage.lastUsedDate ? formatDate(s.usage.lastUsedDate) : '—'}
-                    </td>
+            <TableScroll label="Послуги">
+              <table aria-label="Послуги" className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Назва</th>
+                    <th scope="col">Вартість</th>
+                    <th scope="col">Тривалість</th>
+                    <th scope="col">Статус</th>
+                    <th scope="col">Кількість</th>
+                    <th scope="col">Остання дата</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {items.map((s) => (
+                    <tr key={s.id} className={s.active ? undefined : 'is-inactive'}>
+                      <td data-label="Назва">
+                        <Link to={servicePath(`/services/${s.id}/edit`)}>{s.name}</Link>
+                      </td>
+                      <td data-label="Вартість">{formatMoney(s.price)}</td>
+                      <td data-label="Тривалість">{formatDuration(s.durationMinutes)}</td>
+                      <td data-label="Статус">
+                        {s.active ? 'активна' : <span className="badge">неактивна</span>}
+                      </td>
+                      <td data-label="Кількість">
+                        {s.usage.count}
+                        {s.usage.mostPopular && (
+                          <span className="badge badge--accent"> найпопулярніша</span>
+                        )}
+                      </td>
+                      <td data-label="Остання дата">
+                        {s.usage.lastUsedDate ? formatDate(s.usage.lastUsedDate) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           )
         }}
       </QueryView>

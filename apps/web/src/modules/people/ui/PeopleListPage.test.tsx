@@ -10,13 +10,13 @@ describe('PeopleListPage', () => {
       { id: 'p1', fullName: 'Олена Коваль', phone: '+380671234567' },
       { id: 'p2', fullName: 'Ірина Бойко' },
     ])
-    renderWithRouter(<PeopleSection />, '/people')
+    renderWithRouter(<PeopleSection />, '/service/people')
 
     const list = await screen.findByRole('list', { name: 'Люди' })
     const links = within(list).getAllByRole('link')
     expect(within(links[1]!).getByText('Олена Коваль')).toBeInTheDocument()
     expect(within(links[1]!).getByText('+380 67 123 4567')).toBeInTheDocument()
-    expect(links[1]).toHaveAttribute('href', '/people/p1')
+    expect(links[1]).toHaveAttribute('href', '/service/people/p1')
   })
 
   it('shows the date of the last visit, or «—» without visits', async () => {
@@ -35,7 +35,7 @@ describe('PeopleListPage', () => {
       },
       { id: 'p2', fullName: 'Ірина Бойко' },
     ])
-    renderWithRouter(<PeopleSection />, '/people')
+    renderWithRouter(<PeopleSection />, '/service/people')
 
     const list = await screen.findByRole('list', { name: 'Люди' })
     const [irina, olena] = within(list).getAllByRole('listitem')
@@ -45,7 +45,7 @@ describe('PeopleListPage', () => {
 
   it('searches with a debounce', async () => {
     const api = fakePeopleApi([{ fullName: 'Олена Коваль' }, { fullName: 'Ірина Бойко' }])
-    renderWithRouter(<PeopleSection />, '/people')
+    renderWithRouter(<PeopleSection />, '/service/people')
     await screen.findByText('Ірина Бойко')
 
     await userEvent.type(screen.getByRole('searchbox', { name: 'Пошук людей' }), 'кова')
@@ -60,7 +60,7 @@ describe('PeopleListPage', () => {
     fakePeopleApi(
       Array.from({ length: 120 }, (_, i) => ({ fullName: `Людина ${String(i).padStart(3, '0')}` })),
     )
-    renderWithRouter(<PeopleSection />, '/people')
+    renderWithRouter(<PeopleSection />, '/service/people')
 
     const list = await screen.findByRole('list', { name: 'Люди' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(50)
@@ -77,7 +77,7 @@ describe('PeopleListPage', () => {
 
   it('shows archived people behind the "Архів" filter', async () => {
     fakePeopleApi([{ fullName: 'Олена Коваль' }, { fullName: 'Марта Лис', archived: true }])
-    renderWithRouter(<PeopleSection />, '/people')
+    renderWithRouter(<PeopleSection />, '/service/people')
     await screen.findByText('Олена Коваль')
     expect(screen.queryByText('Марта Лис')).not.toBeInTheDocument()
 
@@ -89,11 +89,11 @@ describe('PeopleListPage', () => {
 
   it('has empty states', async () => {
     fakePeopleApi([])
-    renderWithRouter(<PeopleSection />, '/people')
+    renderWithRouter(<PeopleSection />, '/service/people')
     expect(await screen.findByText('Ще немає жодної людини.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Додати людину' })).toHaveAttribute(
       'href',
-      '/people/new',
+      '/service/people/new',
     )
 
     await userEvent.type(screen.getByRole('searchbox', { name: 'Пошук людей' }), 'Зоя')

@@ -7,8 +7,8 @@ import { fakeStorageApi } from './testKit'
 
 // Wednesday 2026-05-13 12:00 in Kyiv.
 const NOW = new Date('2026-05-13T09:00:00Z')
-const open = (path = '/storage') =>
-  renderWithRouter(<StorageSection tz="Europe/Kyiv" now={NOW} />, path, '/storage/*')
+const open = (path = '/service/storage') =>
+  renderWithRouter(<StorageSection tz="Europe/Kyiv" now={NOW} />, path, '/service/storage/*')
 const location = () => screen.getByTestId('location').textContent
 
 const table = () => screen.findByRole('table', { name: 'Склад' })
@@ -30,7 +30,7 @@ describe('StoragePage', () => {
     const [row] = await bodyRows()
     expect(within(row!).getByRole('link', { name: 'Крем для рук' })).toHaveAttribute(
       'href',
-      '/storage/i1',
+      '/service/storage/i1',
     )
     expect(cells(row!)).toEqual([
       '10 шт',
@@ -90,7 +90,8 @@ describe('StoragePage', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'Пошук товарів' }), 'пил')
     await waitFor(async () => expect(await names()).toEqual(['Пилка']))
     expect(lastListQuery(api)).toMatchObject({ q: 'пил' })
-    expect(location()).toContain('q=%D0%BF%D0%B8%D0%BB')
+    // The address follows the debounced value in its own update.
+    await waitFor(() => expect(location()).toContain('q=%D0%BF%D0%B8%D0%BB'))
   })
 
   it('filters by stock and shows the archive', async () => {
@@ -140,7 +141,7 @@ describe('StoragePage', () => {
     expect(await screen.findByText('Товарів ще немає.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Додати товар' })).toHaveAttribute(
       'href',
-      '/storage/new',
+      '/service/storage/new',
     )
   })
 })

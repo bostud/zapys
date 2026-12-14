@@ -7,7 +7,7 @@ import { fakeStorageApi } from './testKit'
 
 const NOW = new Date('2026-05-13T09:00:00Z')
 const open = (path: string) =>
-  renderWithRouter(<StorageSection tz="Europe/Kyiv" now={NOW} />, path, '/storage/*')
+  renderWithRouter(<StorageSection tz="Europe/Kyiv" now={NOW} />, path, '/service/storage/*')
 const location = () => screen.getByTestId('location').textContent
 const plain = (s: string | null | undefined) => (s ?? '').replace(/\u00a0/g, ' ')
 
@@ -19,7 +19,7 @@ const value = (label: string) => {
 describe('ItemForm', () => {
   it('adds an item with its initial stock and opens its card', async () => {
     const api = fakeStorageApi()
-    open('/storage/new')
+    open('/service/storage/new')
     await userEvent.type(screen.getByLabelText('Назва'), 'Крем для рук')
     expect(screen.getByLabelText('Одиниця')).toHaveValue('шт')
     await userEvent.type(screen.getByLabelText('Кількість'), '10')
@@ -28,7 +28,7 @@ describe('ItemForm', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
 
     expect(await screen.findByRole('heading', { name: 'Крем для рук' })).toBeInTheDocument()
-    expect(location()).toBe('/storage/i1')
+    expect(location()).toBe('/service/storage/i1')
     expect(api.requests.find((r) => r.method === 'POST')!.body).toEqual({
       name: 'Крем для рук',
       unit: 'шт',
@@ -40,7 +40,7 @@ describe('ItemForm', () => {
 
   it('offers a receipt for the existing item when the name is taken', async () => {
     fakeStorageApi([{ id: 'i7', name: 'Крем для рук', quantity: 2 }])
-    open('/storage/new')
+    open('/service/storage/new')
     await userEvent.type(screen.getByLabelText('Назва'), 'крем для рук')
     await userEvent.type(screen.getByLabelText('Ціна закупівлі'), '120')
     await userEvent.type(screen.getByLabelText('Ціна продажу'), '200')
@@ -50,13 +50,13 @@ describe('ItemForm', () => {
     expect(alert).toHaveTextContent('Такий товар уже є.')
     expect(within(alert).getByRole('link', { name: 'Оформити надходження' })).toHaveAttribute(
       'href',
-      '/storage/i7/receipt',
+      '/service/storage/i7/receipt',
     )
   })
 
   it('checks amounts before sending', async () => {
     const api = fakeStorageApi()
-    open('/storage/new')
+    open('/service/storage/new')
     await userEvent.type(screen.getByLabelText('Назва'), 'Крем')
     await userEvent.type(screen.getByLabelText('Ціна закупівлі'), 'abc')
     await userEvent.type(screen.getByLabelText('Кількість'), '-1')
@@ -68,7 +68,7 @@ describe('ItemForm', () => {
 
   it('edits name, unit and prices but not the quantity', async () => {
     const api = fakeStorageApi([{ id: 'i1', name: 'Крем', quantity: 4, buyPrice: 12000 }])
-    open('/storage/i1/edit')
+    open('/service/storage/i1/edit')
     const name = await screen.findByLabelText('Назва')
     expect(screen.queryByLabelText('Кількість')).not.toBeInTheDocument()
     await userEvent.clear(name)
@@ -93,7 +93,7 @@ describe('ItemPage', () => {
         sellPrice: 20000,
       },
     ])
-    open('/storage/i1')
+    open('/service/storage/i1')
     await screen.findByRole('heading', { name: 'Крем для рук' })
     expect(value('Залишок')).toBe('16 шт')
     expect(value('Усього надійшло')).toBe('18 шт')
@@ -105,7 +105,7 @@ describe('ItemPage', () => {
 
   it('lists the movements, newest first, with their cost and reason', async () => {
     fakeStorageApi()
-    open('/storage/new')
+    open('/service/storage/new')
     await userEvent.type(screen.getByLabelText('Назва'), 'Крем')
     await userEvent.type(screen.getByLabelText('Кількість'), '10')
     await userEvent.type(screen.getByLabelText('Ціна закупівлі'), '120')
@@ -124,19 +124,19 @@ describe('ItemPage', () => {
 
   it('links to receipt, write-off and edit, and archives the item', async () => {
     const api = fakeStorageApi([{ id: 'i1', name: 'Крем', quantity: 1 }])
-    open('/storage/i1')
+    open('/service/storage/i1')
     await screen.findByRole('heading', { name: 'Крем' })
     expect(screen.getByRole('link', { name: 'Надходження' })).toHaveAttribute(
       'href',
-      '/storage/i1/receipt',
+      '/service/storage/i1/receipt',
     )
     expect(screen.getByRole('link', { name: 'Списання' })).toHaveAttribute(
       'href',
-      '/storage/i1/write-off',
+      '/service/storage/i1/write-off',
     )
     expect(screen.getByRole('link', { name: 'Редагувати' })).toHaveAttribute(
       'href',
-      '/storage/i1/edit',
+      '/service/storage/i1/edit',
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Архівувати' }))
@@ -147,7 +147,7 @@ describe('ItemPage', () => {
 
   it('says when the item does not exist', async () => {
     fakeStorageApi()
-    open('/storage/nope')
+    open('/service/storage/nope')
     expect(await screen.findByRole('heading', { name: 'Товар не знайдено' })).toBeInTheDocument()
   })
 })

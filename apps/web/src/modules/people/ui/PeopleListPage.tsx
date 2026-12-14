@@ -6,6 +6,7 @@ import { QueryView } from '../../../shared/ui/QueryView'
 import { Empty } from '../../../shared/ui/states'
 import { displayPhone } from '../application/phone'
 import { usePeopleList } from './queries'
+import { servicePath } from '../../../shared/routes'
 
 export function PeopleListPage() {
   const [params, setParams] = useSearchParams()
@@ -31,7 +32,7 @@ export function PeopleListPage() {
     <section className="section">
       <div className="section__toolbar">
         <h2>Люди</h2>
-        <Link className="button" to="/people/new">
+        <Link className="button" to={servicePath('/people/new')}>
           Додати людину
         </Link>
       </div>
@@ -78,7 +79,7 @@ export function PeopleListPage() {
               <ul aria-label="Люди" className="people-list">
                 {people.map((p) => (
                   <li key={p.id}>
-                    <Link to={`/people/${p.id}`}>
+                    <Link to={servicePath(`/people/${p.id}`)}>
                       <span className="people-list__name">{p.fullName}</span>
                       {p.phone && (
                         <span className="people-list__phone">{displayPhone(p.phone)}</span>

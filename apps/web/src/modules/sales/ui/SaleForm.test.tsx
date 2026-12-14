@@ -30,7 +30,11 @@ function setup(stock: StockSeed[] = [creamStock, oilStock]) {
   fakePeopleApi([{ id: 'p1', fullName: 'Олена Коваль' }])
   fakeStorageApi(stock.map((s) => ({ ...s })))
   const api = fakeSalesApi([], { stock })
-  renderWithRouter(<SalesSection tz="Europe/Kyiv" now={NOW} />, '/sales/new', '/sales/*')
+  renderWithRouter(
+    <SalesSection tz="Europe/Kyiv" now={NOW} />,
+    '/service/sales/new',
+    '/service/sales/*',
+  )
   return api
 }
 
@@ -141,7 +145,9 @@ describe('SaleForm', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Відсоток' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Відсоток знижки' }), '10')
     await userEvent.click(within(form()).getByRole('button', { name: 'Оформити продаж' }))
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/sales/s1'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/service/sales/s1'),
+    )
     expect(api.requests.find((r) => r.method === 'POST')!.body).toEqual({
       personId: 'p1',
       lines: [

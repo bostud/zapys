@@ -24,7 +24,7 @@ describe('ServicesPage', () => {
       { name: 'Манікюр', price: 60000, durationMinutes: 90 },
       { name: 'Стара послуга', active: false },
     ])
-    renderWithRouter(section, '/services')
+    renderWithRouter(section, '/service/services')
 
     const [first, second, ...rest] = await rows()
     expect(rest).toHaveLength(0)
@@ -32,14 +32,14 @@ describe('ServicesPage', () => {
     expect(cells(second!)[0]).toBe('Педикюр')
     expect(within(first!).getByRole('link', { name: 'Манікюр' })).toHaveAttribute(
       'href',
-      '/services/s2/edit',
+      '/service/services/s2/edit',
     )
     expect(screen.queryByText('найпопулярніша')).not.toBeInTheDocument()
   })
 
   it('shows inactive services behind the «Усі» filter, kept in the address', async () => {
     fakeServicesApi([{ name: 'Манікюр' }, { name: 'Педикюр', active: false }])
-    renderWithRouter(section, '/services')
+    renderWithRouter(section, '/service/services')
     await screen.findByText('Манікюр')
     expect(screen.queryByText('Педикюр')).not.toBeInTheDocument()
 
@@ -47,7 +47,7 @@ describe('ServicesPage', () => {
 
     const pedRow = (await screen.findByText('Педикюр')).closest('tr')!
     expect(within(pedRow).getByText('неактивна')).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/services?show=all')
+    expect(screen.getByTestId('location')).toHaveTextContent('/service/services?show=all')
   })
 
   it('shows usage of the selected period and marks the most popular', async () => {
@@ -55,7 +55,7 @@ describe('ServicesPage', () => {
       { name: 'Манікюр', usage: { count: 5, lastUsedDate: '2026-05-12', mostPopular: true } },
       { name: 'Педикюр', usage: { count: 0, lastUsedDate: '2026-04-20', mostPopular: false } },
     ])
-    renderWithRouter(section, '/services')
+    renderWithRouter(section, '/service/services')
 
     const [man, ped] = await rows()
     expect(cells(man!).slice(4)).toEqual(['5 найпопулярніша', '12.05.2026'])
@@ -68,7 +68,7 @@ describe('ServicesPage', () => {
       { name: 'Манікюр', usage: { count: 5, lastUsedDate: '2026-05-12', mostPopular: true } },
       { name: 'Педикюр', usage: { count: 0, lastUsedDate: null, mostPopular: false } },
     ])
-    renderWithRouter(section, '/services')
+    renderWithRouter(section, '/service/services')
     expect((await rows()).map((r) => cells(r)[0])).toEqual(['Брови', 'Манікюр', 'Педикюр'])
 
     await userEvent.selectOptions(
@@ -77,12 +77,12 @@ describe('ServicesPage', () => {
     )
 
     expect((await rows()).map((r) => cells(r)[0])).toEqual(['Манікюр', 'Брови', 'Педикюр'])
-    expect(screen.getByTestId('location')).toHaveTextContent('/services?sort=count')
+    expect(screen.getByTestId('location')).toHaveTextContent('/service/services?sort=count')
   })
 
   it('asks the API for the selected period, kept in the address', async () => {
     const api = fakeServicesApi([{ name: 'Манікюр' }])
-    renderWithRouter(section, '/services')
+    renderWithRouter(section, '/service/services')
     await screen.findByText('Манікюр')
     const first = api.requests.at(-1)!.url.searchParams
     expect([first.get('period'), first.get('date')]).toEqual(['month', '2026-05-01'])
@@ -93,17 +93,17 @@ describe('ServicesPage', () => {
     await waitFor(() => expect(api.requests.at(-1)!.url.searchParams.get('period')).toBe('week'))
     expect(api.requests.at(-1)!.url.searchParams.get('date')).toBe('2026-04-27')
     expect(screen.getByTestId('location')).toHaveTextContent(
-      '/services?period=week&date=2026-04-27',
+      '/service/services?period=week&date=2026-04-27',
     )
   })
 
   it('offers adding a service', async () => {
     fakeServicesApi([])
-    renderWithRouter(section, '/services')
+    renderWithRouter(section, '/service/services')
     expect(await screen.findByText('Активних послуг немає.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Додати послугу' })).toHaveAttribute(
       'href',
-      '/services/new',
+      '/service/services/new',
     )
   })
 })

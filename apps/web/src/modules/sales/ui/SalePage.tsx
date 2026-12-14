@@ -9,6 +9,7 @@ import type { Sale } from '../domain/sale'
 import { Figures } from './Figures'
 import { formatSoldAt } from './format'
 import { useCancelSale, useSale } from './queries'
+import { servicePath } from '../../../shared/routes'
 
 /** A sale's card: buyer, lines, discount, profit, and cancelling it. */
 export function SalePage() {
@@ -18,7 +19,7 @@ export function SalePage() {
     return (
       <section className="section">
         <p>
-          <Link to="/sales">← Продажі</Link>
+          <Link to={servicePath('/sales')}>← Продажі</Link>
         </p>
         <p>Продаж не знайдено.</p>
       </section>
@@ -37,11 +38,11 @@ function SaleCard({ sale }: { sale: Sale }) {
   return (
     <section className="section">
       <p>
-        <Link to="/sales">← Продажі</Link>
+        <Link to={servicePath('/sales')}>← Продажі</Link>
       </p>
       <h2>Продаж {formatSoldAt(sale.soldAt)}</h2>
       <p>
-        Покупець: <Link to={`/people/${sale.person.id}`}>{sale.person.fullName}</Link>
+        Покупець: <Link to={servicePath(`/people/${sale.person.id}`)}>{sale.person.fullName}</Link>
       </p>
       {sale.status === 'cancelled' && sale.cancelledAt && (
         <p className="badge">Скасовано {formatDate(sale.cancelledAt)}</p>
@@ -63,7 +64,7 @@ function SaleCard({ sale }: { sale: Sale }) {
           {sale.lines.map((l) => (
             <tr key={l.itemId}>
               <th scope="row">
-                <Link to={`/storage/${l.itemId}`}>{l.itemName}</Link>
+                <Link to={servicePath(`/storage/${l.itemId}`)}>{l.itemName}</Link>
               </th>
               <td data-label="Кількість">{l.quantity}</td>
               <td data-label="Ціна">{formatMoney(l.unitPrice)}</td>

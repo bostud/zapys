@@ -35,7 +35,7 @@ const record: CalendarRecord = {
   status: 'scheduled',
 }
 
-const at = (path = '/calendar') => path
+const at = (path = '/service/calendar') => path
 
 async function choosePerson(editor: HTMLElement, name: string) {
   await userEvent.type(within(editor).getByRole('combobox', { name: 'Людина' }), name.slice(0, 4))
@@ -51,7 +51,7 @@ describe('RecordEditor: new record', () => {
     renderWithRouter(
       <RecordEditor tz={TZ} start={{ date: '2026-05-13', time: '14:30' }} onClose={onClose} />,
       at(),
-      '/calendar',
+      '/service/calendar',
     )
     const editor = screen.getByRole('dialog', { name: 'Новий запис' })
     expect(within(editor).getByLabelText('Дата')).toHaveValue('2026-05-13')
@@ -76,13 +76,42 @@ describe('RecordEditor: new record', () => {
     })
   })
 
+  it('starts with the person chosen before (calendar spec «Запис для вибраної людини»)', async () => {
+    const api = fixtures()
+    const onSaved = vi.fn()
+    const onClose = vi.fn()
+    renderWithRouter(
+      <RecordEditor
+        tz={TZ}
+        start={{ date: '2026-05-13', time: '14:30' }}
+        person={{ id: 'p1', fullName: 'Олена Коваль', archived: false }}
+        onSaved={onSaved}
+        onClose={onClose}
+      />,
+      at(),
+      '/service/calendar',
+    )
+    const editor = screen.getByRole('dialog', { name: 'Новий запис' })
+    expect(within(editor).getByRole('combobox', { name: 'Людина' })).toHaveValue('Олена Коваль')
+    expect(within(editor).getByLabelText('Час')).toHaveValue('14:30')
+
+    const service = within(editor).getByRole('combobox', { name: 'Послуга' })
+    await waitFor(() => expect(service).toBeEnabled())
+    await userEvent.selectOptions(service, within(service).getByRole('option', { name: /Манікюр/ }))
+    await userEvent.click(within(editor).getByRole('button', { name: 'Зберегти' }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(onClose).toHaveBeenCalled()
+    expect(api.requests.find((r) => r.method === 'POST')?.body).toMatchObject({ personId: 'p1' })
+  })
+
   it('creates nothing when closed without saving', async () => {
     const api = fixtures()
     const onClose = vi.fn()
     renderWithRouter(
       <RecordEditor tz={TZ} start={{ date: '2026-05-13', time: '09:00' }} onClose={onClose} />,
       at(),
-      '/calendar',
+      '/service/calendar',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Закрити' }))
     expect(onClose).toHaveBeenCalled()
@@ -95,7 +124,7 @@ describe('RecordEditor: new record', () => {
     renderWithRouter(
       <RecordEditor tz={TZ} start={{ date: '2026-05-13', time: '09:00' }} onClose={() => {}} />,
       at(),
-      '/calendar',
+      '/service/calendar',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
     expect(await screen.findByText('Виберіть людину')).toBeInTheDocument()
@@ -107,7 +136,11 @@ describe('RecordEditor: new record', () => {
 describe('RecordEditor: existing record', () => {
   it('fills in the new service price and duration before saving', async () => {
     const api = fixtures([record])
-    renderWithRouter(<RecordEditor tz={TZ} record={record} onClose={() => {}} />, at(), '/calendar')
+    renderWithRouter(
+      <RecordEditor tz={TZ} record={record} onClose={() => {}} />,
+      at(),
+      '/service/calendar',
+    )
     const editor = screen.getByRole('dialog', { name: 'Запис' })
     expect(within(editor).getByRole('combobox', { name: 'Людина' })).toHaveValue('Олена Коваль')
     const service = within(editor).getByRole('combobox', { name: 'Послуга' })
@@ -124,7 +157,11 @@ describe('RecordEditor: existing record', () => {
   it('cancels and restores the record', async () => {
     const api = fixtures([record])
     const onClose = vi.fn()
-    renderWithRouter(<RecordEditor tz={TZ} record={record} onClose={onClose} />, at(), '/calendar')
+    renderWithRouter(
+      <RecordEditor tz={TZ} record={record} onClose={onClose} />,
+      at(),
+      '/service/calendar',
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати запис' }))
     await waitFor(() => expect(api.records[0]!.status).toBe('cancelled'))
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -133,7 +170,7 @@ describe('RecordEditor: existing record', () => {
     renderWithRouter(
       <RecordEditor tz={TZ} record={cancelled} onClose={onClose} />,
       at(),
-      '/calendar',
+      '/service/calendar',
     )
     expect(screen.getAllByText('Скасовано').length).toBeGreaterThan(0)
     await userEvent.click(screen.getByRole('button', { name: 'Відновити' }))
@@ -143,7 +180,11 @@ describe('RecordEditor: existing record', () => {
   it('deletes only after confirmation', async () => {
     const api = fixtures([record])
     const onClose = vi.fn()
-    renderWithRouter(<RecordEditor tz={TZ} record={record} onClose={onClose} />, at(), '/calendar')
+    renderWithRouter(
+      <RecordEditor tz={TZ} record={record} onClose={onClose} />,
+      at(),
+      '/service/calendar',
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Видалити' }))
     expect(api.records).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: 'Ні' }))
@@ -172,7 +213,7 @@ describe('RecordEditor: placement', () => {
     renderWithRouter(
       <RecordEditor tz={TZ} start={{ date: '2026-05-13', time: '09:00' }} onClose={() => {}} />,
       at(),
-      '/calendar',
+      '/service/calendar',
     )
     expect(screen.getByRole('dialog')).toHaveClass('editor--sheet')
   })
@@ -196,7 +237,7 @@ describe('RecordEditor: placement', () => {
         onClose={() => {}}
       />,
       at(),
-      '/calendar',
+      '/service/calendar',
     )
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveClass('editor--popover')
@@ -218,7 +259,7 @@ describe('RecordEditor: placement', () => {
           onClose={() => {}}
         />,
         at(),
-        '/calendar',
+        '/service/calendar',
       )
       const { style } = screen.getByRole('dialog')
       expect(parseFloat(style.top) + parseFloat(style.maxHeight)).toBeLessThanOrEqual(600)

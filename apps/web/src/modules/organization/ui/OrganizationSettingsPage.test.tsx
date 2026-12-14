@@ -29,7 +29,7 @@ describe('OrganizationSettingsPage', () => {
         return HttpResponse.json({ ...studio, name: 'Ліна Студіо', timezone: 'Europe/Berlin' })
       }),
     )
-    renderWorkspace('/settings', page())
+    renderWorkspace('/service/settings', page())
 
     const name = await screen.findByLabelText('Назва')
     expect(screen.getByRole('banner')).toHaveTextContent('Студія Ліна')
@@ -49,7 +49,7 @@ describe('OrganizationSettingsPage', () => {
       http.get(apiUrl('/api/me'), () => HttpResponse.json(olena)),
       http.get(apiUrl('/api/organization'), () => HttpResponse.json(studio)),
     )
-    renderWorkspace('/settings', page())
+    renderWorkspace('/service/settings', page())
 
     const currency = await screen.findByLabelText('Валюта')
     expect(currency).toHaveValue('EUR')
@@ -67,7 +67,7 @@ describe('OrganizationSettingsPage', () => {
         ),
       ),
     )
-    renderWorkspace('/settings', page())
+    renderWorkspace('/service/settings', page())
 
     await userEvent.clear(await screen.findByLabelText('Назва'))
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))

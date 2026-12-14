@@ -82,13 +82,13 @@ describe('CreateOrganizationForm', () => {
         )
       }),
     )
-    renderWorkspace('/calendar')
+    renderWorkspace('/service/calendar')
 
     await userEvent.type(await screen.findByLabelText('Назва'), '  Студія Ліна ')
     await userEvent.selectOptions(screen.getByLabelText('Валюта'), 'PLN')
     await userEvent.click(screen.getByRole('button', { name: 'Створити' }))
 
-    expect(await screen.findByText('Студія Ліна на /calendar')).toBeInTheDocument()
+    expect(await screen.findByText('Студія Ліна на /service/calendar')).toBeInTheDocument()
     expect(sent).toEqual({ name: 'Студія Ліна', currency: 'PLN', timezone: 'Europe/Kyiv' })
   })
 

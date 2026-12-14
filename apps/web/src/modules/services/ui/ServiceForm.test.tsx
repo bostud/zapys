@@ -9,7 +9,7 @@ const section = <ServicesSection tz="Europe/Kyiv" now={new Date('2026-05-14T12:0
 describe('ServiceForm', () => {
   it('creates a service with the price in minor units and a 5-minute step duration', async () => {
     const api = fakeServicesApi([])
-    renderWithRouter(section, '/services/new')
+    renderWithRouter(section, '/service/services/new')
 
     await userEvent.type(await screen.findByLabelText('Назва'), 'Манікюр')
     await userEvent.type(screen.getByLabelText('Вартість'), '600,50')
@@ -19,7 +19,9 @@ describe('ServiceForm', () => {
     await userEvent.selectOptions(duration, '1 год 30 хв')
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
 
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/services$/))
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/service\/services$/),
+    )
     expect(api.requests.find((r) => r.method === 'POST')?.body).toEqual({
       name: 'Манікюр',
       price: 60050,
@@ -30,7 +32,7 @@ describe('ServiceForm', () => {
 
   it('rejects a malformed price before sending', async () => {
     const api = fakeServicesApi([])
-    renderWithRouter(section, '/services/new')
+    renderWithRouter(section, '/service/services/new')
     await userEvent.type(await screen.findByLabelText('Назва'), 'Манікюр')
     await userEvent.type(screen.getByLabelText('Вартість'), '6,005')
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
@@ -42,19 +44,19 @@ describe('ServiceForm', () => {
 
   it('shows a taken name next to the name field', async () => {
     fakeServicesApi([{ name: 'Манікюр' }])
-    renderWithRouter(section, '/services/new')
+    renderWithRouter(section, '/service/services/new')
     await userEvent.type(await screen.findByLabelText('Назва'), ' манікюр ')
     await userEvent.type(screen.getByLabelText('Вартість'), '100')
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
 
     expect(await screen.findByText('Послуга з такою назвою вже є')).toBeInTheDocument()
     expect(screen.getByLabelText('Назва')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByTestId('location')).toHaveTextContent('/services/new')
+    expect(screen.getByTestId('location')).toHaveTextContent('/service/services/new')
   })
 
   it('edits the price of a service', async () => {
     const api = fakeServicesApi([{ id: 's1', name: 'Манікюр', price: 60000, durationMinutes: 90 }])
-    renderWithRouter(section, '/services/s1/edit')
+    renderWithRouter(section, '/service/services/s1/edit')
 
     const price = await screen.findByLabelText('Вартість')
     expect(price).toHaveValue('600,00')
@@ -63,7 +65,9 @@ describe('ServiceForm', () => {
     await userEvent.type(price, '650')
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
 
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/services$/))
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/service\/services$/),
+    )
     expect(api.requests.find((r) => r.method === 'PATCH')?.body).toEqual({
       name: 'Манікюр',
       price: 65000,
@@ -73,7 +77,7 @@ describe('ServiceForm', () => {
 
   it('deactivates and activates a service', async () => {
     const api = fakeServicesApi([{ id: 's1', name: 'Педикюр' }])
-    renderWithRouter(section, '/services/s1/edit')
+    renderWithRouter(section, '/service/services/s1/edit')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Деактивувати' }))
     expect(await screen.findByRole('button', { name: 'Активувати' })).toBeInTheDocument()
@@ -89,7 +93,7 @@ describe('ServiceForm', () => {
 
   it('shows «not found» for an unknown service', async () => {
     fakeServicesApi([])
-    renderWithRouter(section, '/services/nope/edit')
+    renderWithRouter(section, '/service/services/nope/edit')
     expect(await screen.findByRole('heading', { name: 'Послугу не знайдено' })).toBeInTheDocument()
   })
 })

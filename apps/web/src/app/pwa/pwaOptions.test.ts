@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { pwaOptions } from '../../../pwa.config'
+import { theme } from '../../shared/ui/palette'
 
 type RuntimeCaching = NonNullable<NonNullable<typeof pwaOptions.workbox>['runtimeCaching']>[number]
 
@@ -27,7 +28,9 @@ describe('PWA build options', () => {
     if (!m) throw new Error('manifest missing')
     expect(m.name).toBeTruthy()
     expect(m.display).toBe('standalone')
-    expect(m.start_url).toBe('/')
+    // The installed app opens the workspace; the service page stays in scope.
+    expect(m.start_url).toBe('/service')
+    expect(m.scope).toBe('/')
     const sizes = (m.icons ?? []).map((i) => i.sizes)
     expect(sizes).toEqual(expect.arrayContaining(['192x192', '512x512']))
     for (const icon of m.icons ?? []) {
@@ -45,5 +48,14 @@ describe('PWA build options', () => {
   it('keeps runtime config fresh but available offline', () => {
     expect(pwaOptions.workbox?.globIgnores).toContain('config.js')
     expect(handlerFor('https://zapys.test/config.js')).toBe('NetworkFirst')
+  })
+
+  it('precaches the bundled font so it works offline (design-system spec)', () => {
+    expect(pwaOptions.workbox?.globPatterns?.join(' ')).toMatch(/woff2/)
+  })
+
+  it('takes the manifest colours from the palette', () => {
+    expect(pwaOptions.manifest && pwaOptions.manifest.theme_color).toBe(theme.primary)
+    expect(pwaOptions.manifest && pwaOptions.manifest.background_color).toBe(theme.bg)
   })
 })

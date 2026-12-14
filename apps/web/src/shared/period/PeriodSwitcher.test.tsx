@@ -22,7 +22,7 @@ function Page() {
 
 function renderAt(search = '') {
   return render(
-    <MemoryRouter initialEntries={[`/services${search}`]}>
+    <MemoryRouter initialEntries={[`/service/services${search}`]}>
       <Page />
     </MemoryRouter>,
   )
@@ -84,7 +84,7 @@ describe('PeriodSwitcher', () => {
       return <PeriodSwitcher state={state} kinds={['week', 'month', 'quarter', 'year']} />
     }
     render(
-      <MemoryRouter initialEntries={['/storage?period=day&date=2026-03-20']}>
+      <MemoryRouter initialEntries={['/service/storage?period=day&date=2026-03-20']}>
         <Limited />
       </MemoryRouter>,
     )

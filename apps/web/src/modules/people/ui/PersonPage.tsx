@@ -2,10 +2,13 @@ import { Link, useParams } from 'react-router'
 import { ApiError } from '../../../shared/api/client'
 import { formatDate } from '../../../shared/format/date'
 import { formatMoney } from '../../../shared/format/money'
+import { Avatar } from '../../../shared/ui/Avatar'
 import { QueryView } from '../../../shared/ui/QueryView'
+import { StatCard } from '../../../shared/ui/StatCard'
 import { displayPhone } from '../application/phone'
 import type { Activity, Platform } from '../domain/person'
 import { usePerson, useSetArchived } from './queries'
+import { servicePath } from '../../../shared/routes'
 
 const platformNames: Record<Platform, string> = {
   instagram: 'Instagram',
@@ -28,38 +31,46 @@ export function PersonPage() {
       {(p) => (
         <section className="section person">
           <p>
-            <Link to="/people">← Люди</Link>
+            <Link to={servicePath('/people')}>← Люди</Link>
           </p>
-          <div className="section__toolbar">
+          <header className="person__head">
+            <Avatar name={p.fullName} />
             <h2>{p.fullName}</h2>
             {p.archived && <span className="badge">У архіві</span>}
-          </div>
+            {p.phone && <p className="person__phone">{displayPhone(p.phone)}</p>}
+            {(p.phone || p.socialLinks.length > 0) && (
+              <ul className="person__contacts" aria-label="Зв’язок">
+                {p.phone && (
+                  <li>
+                    <a className="btn btn--soft" href={`tel:${p.phone}`}>
+                      Подзвонити
+                    </a>
+                  </li>
+                )}
+                {p.socialLinks.map((l) => (
+                  <li key={l.url}>
+                    <a
+                      className="btn btn--soft"
+                      href={l.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-platform={l.platform}
+                      title={l.url.replace(/^https?:\/\//, '')}
+                    >
+                      {platformNames[l.platform]}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </header>
 
-          {p.phone && (
-            <p>
-              <a href={`tel:${p.phone}`}>{displayPhone(p.phone)}</a>
-            </p>
-          )}
-          {p.socialLinks.length > 0 && (
-            <ul className="person__links" aria-label="Соцмережі">
-              {p.socialLinks.map((l) => (
-                <li key={l.url}>
-                  <a
-                    href={l.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-platform={l.platform}
-                  >
-                    {platformNames[l.platform]}: {l.url.replace(/^https?:\/\//, '')}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ActivitySummary activity={p.activity} />
+
           {p.referredBy && (
             <p>
               <span>Від:</span>{' '}
-              <Link to={`/people/${p.referredBy.id}`}>{p.referredBy.fullName}</Link>
+              <Link to={servicePath(`/people/${p.referredBy.id}`)}>{p.referredBy.fullName}</Link>
             </p>
           )}
 
@@ -70,7 +81,7 @@ export function PersonPage() {
             <ul aria-label="Привела">
               {p.referrals.map((r) => (
                 <li key={r.id}>
-                  <Link to={`/people/${r.id}`}>
+                  <Link to={servicePath(`/people/${r.id}`)}>
                     {r.fullName}
                     {r.archived && ' (архів)'}
                   </Link>
@@ -79,10 +90,8 @@ export function PersonPage() {
             </ul>
           )}
 
-          <ActivitySummary activity={p.activity} />
-
           <div className="actions">
-            <Link className="button" to={`/people/${p.id}/edit`}>
+            <Link className="button" to={servicePath(`/people/${p.id}/edit`)}>
               Редагувати
             </Link>
             <button
@@ -98,6 +107,18 @@ export function PersonPage() {
               Не вдалося змінити. Спробуйте ще раз.
             </p>
           )}
+          {!p.archived && (
+            <div className="sticky-action">
+              <Link
+                className="btn btn--primary btn--block"
+                to={servicePath(
+                  `/calendar?${new URLSearchParams({ view: 'day', person: p.id, personName: p.fullName })}`,
+                )}
+              >
+                Записати
+              </Link>
+            </div>
+          )}
         </section>
       )}
     </QueryView>
@@ -106,12 +127,12 @@ export function PersonPage() {
 
 function ActivitySummary({ activity: a }: { activity: Activity }) {
   const dash = '—'
-  const rows: [string, string][] = [
+  const events: [string, string][] = [
+    ['Останній візит', a.lastVisitDate ? formatDate(a.lastVisitDate) : dash],
     [
       'Остання послуга',
       a.lastService ? `${a.lastService.name ?? ''}, ${formatDate(a.lastService.date)}` : dash,
     ],
-    ['Останній візит', a.lastVisitDate ? formatDate(a.lastVisitDate) : dash],
     [
       'Останній продаж',
       a.lastSale
@@ -120,22 +141,28 @@ function ActivitySummary({ activity: a }: { activity: Activity }) {
             .join(', ')
         : dash,
     ],
-    ['Усього послуг', String(a.totalServices)],
-    ['Усього візитів', String(a.totalVisits)],
-    ['Усього продажів', String(a.totalSales)],
   ]
   return (
-    <section aria-label="Зведення активності" className="activity">
-      <h3>Зведення активності</h3>
-      <dl>
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <>
+      <section aria-label="Зведення активності" className="person__stats">
+        <dl className="stat-grid">
+          <StatCard label="Візити" value={a.totalVisits} />
+          <StatCard label="Послуги" value={a.totalServices} />
+          <StatCard label="Продажі" value={a.totalSales} />
+        </dl>
+      </section>
+      <section aria-labelledby="person-events" className="person__events card">
+        <h3 id="person-events">Останні події</h3>
+        <dl>
+          {events.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </>
   )
 }
 
@@ -143,7 +170,7 @@ export function PersonNotFound() {
   return (
     <section className="section">
       <h2>Людину не знайдено</h2>
-      <Link to="/people">До списку людей</Link>
+      <Link to={servicePath('/people')}>До списку людей</Link>
     </section>
   )
 }

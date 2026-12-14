@@ -27,7 +27,7 @@ function Child() {
   )
 }
 
-export function renderWorkspace(path = '/people', child: ReactNode = <Child />) {
+export function renderWorkspace(path = '/service/people', child: ReactNode = <Child />) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider api={fetchAuthApi}>

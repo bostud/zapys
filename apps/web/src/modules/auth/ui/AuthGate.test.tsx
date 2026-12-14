@@ -40,25 +40,25 @@ describe('AuthGate', () => {
         HttpResponse.json({ error: { code: 'unauthenticated' } }, { status: 401 }),
       ),
     )
-    renderAt('/calendar?view=week')
+    renderAt('/service/calendar?view=week')
 
     expect(await signInLink()).toHaveAttribute(
       'href',
-      '/api/auth/google/start?returnTo=%2Fcalendar%3Fview%3Dweek',
+      '/api/auth/google/start?returnTo=%2Fservice%2Fcalendar%3Fview%3Dweek',
     )
     expect(screen.queryByText(/вміст для/)).not.toBeInTheDocument()
   })
 
   it('renders the route for a signed-in user', async () => {
     server.use(http.get(apiUrl('/api/me'), () => HttpResponse.json(olena)))
-    renderAt('/people')
+    renderAt('/service/people')
 
-    expect(await screen.findByText('вміст для Олена Коваль на /people')).toBeInTheDocument()
+    expect(await screen.findByText('вміст для Олена Коваль на /service/people')).toBeInTheDocument()
   })
 
   it('does not ask to sign in while offline', async () => {
     server.use(http.get(apiUrl('/api/me'), () => HttpResponse.error()))
-    renderAt('/people')
+    renderAt('/service/people')
 
     expect(await screen.findByText("Немає з'єднання")).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Увійти через Google' })).not.toBeInTheDocument()
@@ -66,7 +66,7 @@ describe('AuthGate', () => {
 
   it('switches to the sign-in page when the session expires mid-work', async () => {
     server.use(http.get(apiUrl('/api/me'), () => HttpResponse.json(olena)))
-    renderAt('/storage?filter=out')
+    renderAt('/service/storage?filter=out')
     await screen.findByText(/вміст для/)
 
     server.use(
@@ -76,15 +76,34 @@ describe('AuthGate', () => {
 
     expect(await signInLink()).toHaveAttribute(
       'href',
-      '/api/auth/google/start?returnTo=%2Fstorage%3Ffilter%3Dout',
+      '/api/auth/google/start?returnTo=%2Fservice%2Fstorage%3Ffilter%3Dout',
     )
   })
 
   it('on /sign-in, returns a signed-in user to returnTo', async () => {
     server.use(http.get(apiUrl('/api/me'), () => HttpResponse.json(olena)))
-    renderAt('/sign-in?returnTo=%2Fsales')
+    renderAt('/sign-in?returnTo=%2Fservice%2Fsales')
 
-    expect(await screen.findByText('вміст для Олена Коваль на /sales')).toBeInTheDocument()
+    expect(await screen.findByText('вміст для Олена Коваль на /service/sales')).toBeInTheDocument()
+  })
+
+  it('on /sign-in without returnTo, sends a signed-in user to the workspace', async () => {
+    server.use(http.get(apiUrl('/api/me'), () => HttpResponse.json(olena)))
+    renderAt('/sign-in')
+
+    expect(await screen.findByText('вміст для Олена Коваль на /service')).toBeInTheDocument()
+  })
+
+  it('on /sign-in without returnTo, signs a guest in to the workspace', async () => {
+    server.use(
+      http.get(apiUrl('/api/me'), () =>
+        HttpResponse.json({ error: { code: 'unauthenticated' } }, { status: 401 }),
+      ),
+    )
+    renderAt('/sign-in?error=cancelled')
+
+    expect(await signInLink()).toHaveAttribute('href', '/api/auth/google/start?returnTo=%2Fservice')
+    expect(screen.getByRole('alert')).toHaveTextContent('Вхід скасовано')
   })
 })
 
@@ -96,12 +115,12 @@ describe('AuthGate when the connection returns', () => {
         ++calls === 1 ? HttpResponse.error() : HttpResponse.json(olena),
       ),
     )
-    renderAt('/people')
+    renderAt('/service/people')
     await screen.findByText("Немає з'єднання")
 
     act(() => {
       window.dispatchEvent(new Event('online'))
     })
-    expect(await screen.findByText('вміст для Олена Коваль на /people')).toBeInTheDocument()
+    expect(await screen.findByText('вміст для Олена Коваль на /service/people')).toBeInTheDocument()
   })
 })

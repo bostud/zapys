@@ -3,6 +3,7 @@ import { useCreateSale } from './queries'
 import { SaleForm } from './SaleForm'
 import { SalePage } from './SalePage'
 import { SalesPage } from './SalesPage'
+import { servicePath } from '../../../shared/routes'
 
 type Props = { tz: string; now?: Date }
 
@@ -23,14 +24,14 @@ function NewSale({ tz, now }: Props) {
   return (
     <section className="section">
       <p>
-        <Link to="/sales">← Продажі</Link>
+        <Link to={servicePath('/sales')}>← Продажі</Link>
       </p>
       <h2>Новий продаж</h2>
       <SaleForm
         tz={tz}
         now={now}
         onSubmit={create.mutateAsync}
-        onSaved={(sale) => navigate(`/sales/${sale.id}`)}
+        onSaved={(sale) => navigate(servicePath(`/sales/${sale.id}`))}
       />
     </section>
   )

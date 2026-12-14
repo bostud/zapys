@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router'
+import { TableScroll } from '../../../shared/ui/TableScroll'
 import { formatDate } from '../../../shared/format/date'
 import { formatMoney, type Money } from '../../../shared/format/money'
 import {
@@ -196,55 +197,64 @@ function ComparisonTables({ comparison: c }: { comparison: Comparison }) {
 
   return (
     <>
-      <table aria-label="Метрики" className="data-table comparison__table">
-        <thead>
-          <tr>
-            <th scope="col">Метрика</th>
-            <th scope="col">A</th>
-            <th scope="col">B</th>
-            <th scope="col">Різниця</th>
-            <th scope="col">%</th>
-          </tr>
-        </thead>
-        <tbody>
-          {count('Записи', a.metrics.records, b.metrics.records, diff.records)}
-          {count('Люди', a.metrics.people, b.metrics.people, diff.people)}
-          {money('Виручка', a.metrics.revenue, b.metrics.revenue, diff.revenue)}
-          {money('Середній чек', a.metrics.averageCheck, b.metrics.averageCheck, diff.averageCheck)}
-          {count('Скасовані', a.metrics.cancelled, b.metrics.cancelled, diff.cancelled)}
-        </tbody>
-      </table>
+      <TableScroll label="Метрики">
+        <table aria-label="Метрики" className="data-table comparison__table">
+          <thead>
+            <tr>
+              <th scope="col">Метрика</th>
+              <th scope="col">A</th>
+              <th scope="col">B</th>
+              <th scope="col">Різниця</th>
+              <th scope="col">%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {count('Записи', a.metrics.records, b.metrics.records, diff.records)}
+            {count('Люди', a.metrics.people, b.metrics.people, diff.people)}
+            {money('Виручка', a.metrics.revenue, b.metrics.revenue, diff.revenue)}
+            {money(
+              'Середній чек',
+              a.metrics.averageCheck,
+              b.metrics.averageCheck,
+              diff.averageCheck,
+            )}
+            {count('Скасовані', a.metrics.cancelled, b.metrics.cancelled, diff.cancelled)}
+          </tbody>
+        </table>
+      </TableScroll>
 
       <h3>За послугами</h3>
       {c.services.length === 0 ? (
         <Empty>У цих періодах немає записів.</Empty>
       ) : (
-        <table aria-label="Послуги" className="data-table comparison__table">
-          <thead>
-            <tr>
-              <th scope="col">Послуга</th>
-              <th scope="col">Записи A</th>
-              <th scope="col">Записи B</th>
-              <th scope="col">Різниця</th>
-              <th scope="col">Виручка A</th>
-              <th scope="col">Виручка B</th>
-              <th scope="col">Різниця</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.services.map((s) => (
-              <tr key={s.id}>
-                <th scope="row">{s.name}</th>
-                <td data-label="Записи A">{s.a.records}</td>
-                <td data-label="Записи B">{s.b.records}</td>
-                <td data-label="Різниця">{formatCountDiff(s.diff.records.abs)}</td>
-                <td data-label="Виручка A">{formatMoney(s.a.revenue)}</td>
-                <td data-label="Виручка B">{formatMoney(s.b.revenue)}</td>
-                <td data-label="Різниця">{signedMoney(s.diff.revenue.abs)}</td>
+        <TableScroll label="Послуги">
+          <table aria-label="Послуги" className="data-table comparison__table">
+            <thead>
+              <tr>
+                <th scope="col">Послуга</th>
+                <th scope="col">Записи A</th>
+                <th scope="col">Записи B</th>
+                <th scope="col">Різниця</th>
+                <th scope="col">Виручка A</th>
+                <th scope="col">Виручка B</th>
+                <th scope="col">Різниця</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {c.services.map((s) => (
+                <tr key={s.id}>
+                  <th scope="row">{s.name}</th>
+                  <td data-label="Записи A">{s.a.records}</td>
+                  <td data-label="Записи B">{s.b.records}</td>
+                  <td data-label="Різниця">{formatCountDiff(s.diff.records.abs)}</td>
+                  <td data-label="Виручка A">{formatMoney(s.a.revenue)}</td>
+                  <td data-label="Виручка B">{formatMoney(s.b.revenue)}</td>
+                  <td data-label="Різниця">{signedMoney(s.diff.revenue.abs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
     </>
   )

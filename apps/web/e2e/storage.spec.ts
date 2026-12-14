@@ -12,9 +12,9 @@ test('add an item, receive with a total cost, write off a defect', async ({ page
   const value = (label: string) =>
     page.getByRole('region', { name: 'Значення' }).getByText(label, { exact: true }).locator('+ dd')
 
-  await signIn(page, '/storage')
+  await signIn(page, '/service/storage')
   await ensureOrganization(page)
-  await page.goto('/storage')
+  await page.goto('/service/storage')
 
   await page.getByRole('link', { name: 'Додати товар' }).click()
   await page.getByLabel('Назва').fill(name)

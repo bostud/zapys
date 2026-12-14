@@ -9,18 +9,27 @@ const api = (...answers: boolean[]): HealthApi => {
   return { isAlive }
 }
 
+// The live region stays in the page so screen readers announce the change,
+// but it is empty (and takes no room) while the connection is fine.
 describe('ConnectionIndicator', () => {
-  it('shows "з\'єднано" when the API is alive', async () => {
-    render(<ConnectionIndicator api={api(true)} />)
-    expect(await screen.findByRole('status')).toHaveTextContent("з'єднано")
+  it('shows nothing while checking and when the API is alive', async () => {
+    const health = api(true)
+    render(<ConnectionIndicator api={health} />)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+    await act(async () => {})
+    expect(health.isAlive).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(screen.getByRole('status')).toHaveAttribute('data-status', 'online')
   })
 
   it('shows "немає з\'єднання" when the API is not reachable', async () => {
     render(<ConnectionIndicator api={api(false)} />)
-    expect(await screen.findByText("немає з'єднання")).toBeInTheDocument()
+    await screen.findByText("немає з'єднання")
+    expect(screen.getByRole('status')).toHaveTextContent("немає з'єднання")
   })
 
-  it('re-checks when the browser comes back online', async () => {
+  it('hides again once the browser is back online and the API answers', async () => {
     const health = api(false, true)
     render(<ConnectionIndicator api={health} />)
     await screen.findByText("немає з'єднання")
@@ -29,18 +38,18 @@ describe('ConnectionIndicator', () => {
       window.dispatchEvent(new Event('online'))
     })
 
-    expect(await screen.findByText("з'єднано")).toBeInTheDocument()
     expect(health.isAlive).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('shows offline immediately when the browser goes offline', async () => {
     render(<ConnectionIndicator api={api(true)} />)
-    await screen.findByText("з'єднано")
+    await act(async () => {})
 
     await act(async () => {
       window.dispatchEvent(new Event('offline'))
     })
 
-    expect(screen.getByText("немає з'єднання")).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent("немає з'єднання")
   })
 })

@@ -151,7 +151,7 @@ function Location() {
 }
 
 /** Renders `ui` at `path` with a fresh query client and a location probe. */
-export function renderWithRouter(ui: ReactNode, path: string, routePath = '/people/*') {
+export function renderWithRouter(ui: ReactNode, path: string, routePath = '/service/people/*') {
   const client = createQueryClient({ retry: false })
   render(
     <QueryClientProvider client={client}>

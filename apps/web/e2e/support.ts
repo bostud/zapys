@@ -33,7 +33,7 @@ export function resetWeb() {
 }
 
 // Signs in through the mock provider (always the same test user) and lands on `path`.
-export async function signIn(page: Page, path = '/calendar') {
+export async function signIn(page: Page, path = '/service/calendar') {
   await page.goto(path)
   await page.getByRole('link', { name: 'Увійти через Google' }).click()
   await expect(page.getByRole('button', { name: 'Вийти' })).toBeVisible()

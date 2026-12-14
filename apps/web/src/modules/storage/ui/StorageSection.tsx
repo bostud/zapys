@@ -6,6 +6,7 @@ import { ItemNotFound, ItemPage } from './ItemPage'
 import { ReceiptPage, WriteOffPage } from './MovementForms'
 import { useItem, useSaveItem } from './queries'
 import { StoragePage } from './StoragePage'
+import { servicePath } from '../../../shared/routes'
 
 type Props = { tz: string; now?: Date }
 
@@ -32,10 +33,13 @@ function NewItem() {
   return (
     <section className="section">
       <p>
-        <Link to="/storage">← Склад</Link>
+        <Link to={servicePath('/storage')}>← Склад</Link>
       </p>
       <h2>Новий товар</h2>
-      <ItemForm onSubmit={save.mutateAsync} onSaved={(it) => navigate(`/storage/${it.id}`)} />
+      <ItemForm
+        onSubmit={save.mutateAsync}
+        onSaved={(it) => navigate(servicePath(`/storage/${it.id}`))}
+      />
     </section>
   )
 }
@@ -51,14 +55,14 @@ function EditItem() {
       {(item) => (
         <section className="section">
           <p>
-            <Link to={`/storage/${id}`}>← {item.name}</Link>
+            <Link to={servicePath(`/storage/${id}`)}>← {item.name}</Link>
           </p>
           <h2>Редагування: {item.name}</h2>
           <ItemForm
             key={item.id}
             initial={item}
             onSubmit={save.mutateAsync}
-            onSaved={() => navigate(`/storage/${id}`)}
+            onSaved={() => navigate(servicePath(`/storage/${id}`))}
           />
         </section>
       )}

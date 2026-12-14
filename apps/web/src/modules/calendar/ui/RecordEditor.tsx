@@ -1,7 +1,7 @@
 import { type CSSProperties, type FormEvent, useEffect, useId, useState } from 'react'
 import { fieldErrorCodes } from '../../../shared/api/fieldErrors'
 import { formatMoneyInput, parseMoneyInput } from '../../../shared/format/money'
-import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
+import { NARROW, useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import type { PersonRef } from '../../people/domain/person'
 import { PersonPicker } from '../../people/ui/PersonPicker'
 import { DURATION_OPTIONS, formatDuration } from '../../services/domain/service'
@@ -16,12 +16,18 @@ type Props = {
   onClose: () => void
   /** Where the click was, to open next to it on a wide screen. */
   anchor?: DOMRect
+  /** Called after a new record is created, before onClose. */
+  onSaved?: () => void
 } & (
-  | { start: { date: string; time: string }; record?: undefined }
-  | { record: CalendarRecord; start?: undefined }
+  | {
+      start: { date: string; time: string }
+      /** The person to book, chosen before the slot (calendar opened from a person). */
+      person?: PersonRef
+      record?: undefined
+    }
+  | { record: CalendarRecord; start?: undefined; person?: undefined }
 )
 
-const NARROW = '(max-width: 767px)'
 const POPOVER_WIDTH = 360
 
 /**
@@ -30,13 +36,15 @@ const POPOVER_WIDTH = 360
  * slot or record on a wide screen, a bottom sheet on a narrow one.
  */
 export function RecordEditor(props: Props) {
-  const { tz, onClose, anchor, record } = props
+  const { tz, onClose, onSaved, anchor, record } = props
   const titleId = useId()
   const narrow = useMediaQuery(NARROW)
   const initial = record ? zonedParts(record.startsAt, tz) : props.start!
 
   const [person, setPerson] = useState<PersonRef | null>(
-    record ? { id: record.personId, fullName: record.personName, archived: false } : null,
+    record
+      ? { id: record.personId, fullName: record.personName, archived: false }
+      : (props.person ?? null),
   )
   const [service, setService] = useState(
     record ? { id: record.serviceId, name: record.serviceName } : null,
@@ -88,7 +96,10 @@ export function RecordEditor(props: Props) {
       note,
     }
     if (!record) {
-      create.mutateAsync(input).then(onClose, fail)
+      create.mutateAsync(input).then(() => {
+        onSaved?.()
+        onClose()
+      }, fail)
       return
     }
     const startsAt = input.startsAt
