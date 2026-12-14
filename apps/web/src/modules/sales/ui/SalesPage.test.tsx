@@ -8,8 +8,8 @@ import { fakeSalesApi, type SaleSeed } from './testKit'
 
 // Wednesday 2026-05-13 12:00 in Kyiv.
 const NOW = new Date('2026-05-13T09:00:00Z')
-const open = (path = '/sales') =>
-  renderWithRouter(<SalesSection tz="Europe/Kyiv" now={NOW} />, path, '/sales/*')
+const open = (path = '/service/sales') =>
+  renderWithRouter(<SalesSection tz="Europe/Kyiv" now={NOW} />, path, '/service/sales/*')
 const location = () => screen.getByTestId('location').textContent
 
 const text = (el: Element) => el.textContent!.replace(/\u00a0/g, ' ')
@@ -66,7 +66,7 @@ describe('SalesPage', () => {
     ])
     expect(within(rows[1]!).getByRole('link', { name: '10.05.2026 12:30' })).toHaveAttribute(
       'href',
-      '/sales/s1',
+      '/service/sales/s1',
     )
     expect(cells(rows[1]!)).toEqual(['Олена Коваль', '2', '495,00 грн', '165,00 грн', ''])
     expect(cells(rows[2]!)).toEqual(['Ірина Бойко', '1', '300,00 грн', '120,00 грн', ''])
@@ -133,7 +133,7 @@ describe('SalesPage', () => {
 
   it('keeps the buyer filter of a link', async () => {
     const api = fakeSalesApi(may)
-    open('/sales?person=p2&personName=%D0%86%D1%80%D0%B8%D0%BD%D0%B0')
+    open('/service/sales?person=p2&personName=%D0%86%D1%80%D0%B8%D0%BD%D0%B0')
     await table()
     expect(lastListQuery(api)).toMatchObject({ personId: 'p2' })
     expect(screen.getByRole('combobox', { name: 'Покупець' })).toHaveValue('Ірина')
@@ -145,7 +145,7 @@ describe('SalesPage', () => {
     expect(await screen.findByText('У цьому періоді продажів немає.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Оформити продаж' })).toHaveAttribute(
       'href',
-      '/sales/new',
+      '/service/sales/new',
     )
   })
 })

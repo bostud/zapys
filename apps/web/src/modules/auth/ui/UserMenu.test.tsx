@@ -17,7 +17,7 @@ const olena = {
 
 function renderShell() {
   return render(
-    <MemoryRouter initialEntries={['/people']}>
+    <MemoryRouter initialEntries={['/service/people']}>
       <AuthProvider api={fetchAuthApi}>
         <header>
           <UserMenu />

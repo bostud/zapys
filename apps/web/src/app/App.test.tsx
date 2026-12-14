@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfigError } from '../config'
 import type { AuthApi } from '../modules/auth/application/ports'
@@ -39,7 +39,12 @@ const hasOrganization: OrganizationApi = {
 }
 const noOrganization: OrganizationApi = { ...hasOrganization, get: () => Promise.resolve(null) }
 
-function renderApp(props: Partial<Parameters<typeof App>[0]> = {}, path = '/') {
+function Location() {
+  const { pathname, search } = useLocation()
+  return <span data-testid="location">{pathname + search}</span>
+}
+
+function renderApp(props: Partial<Parameters<typeof App>[0]> = {}, path = '/service') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <App
@@ -49,6 +54,7 @@ function renderApp(props: Partial<Parameters<typeof App>[0]> = {}, path = '/') {
         organizationApi={hasOrganization}
         {...props}
       />
+      <Location />
     </MemoryRouter>,
   )
 }
@@ -57,8 +63,22 @@ describe('App', () => {
   it('renders the shell with the connection indicator and the user menu', async () => {
     renderApp()
     expect(screen.getByRole('heading', { name: 'Zapys' })).toBeInTheDocument()
-    expect(await screen.findByText("з'єднано")).toBeInTheDocument()
+    // Connected: the indicator is there for screen readers but says nothing.
+    await waitFor(() =>
+      expect(document.querySelector('.connection')).toHaveAttribute('data-status', 'online'),
+    )
+    expect(document.querySelector('.connection')).toBeEmptyDOMElement()
     expect(await screen.findByRole('button', { name: 'Вийти' })).toBeInTheDocument()
+  })
+
+  it('opens the service page in a new tab from the «Zapys» name in the header', () => {
+    renderApp({}, '/service/storage')
+    const brand = screen.getByRole('heading', { name: 'Zapys', level: 1 })
+    const link = within(brand).getByRole('link', { name: 'Zapys' })
+    expect(link).toHaveAttribute('href', '/')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener')
+    expect(link).toHaveAccessibleDescription('Відкриється в новій вкладці')
   })
 
   it('shows the organization name in the header', async () => {
@@ -72,17 +92,17 @@ describe('App', () => {
   })
 
   it('opens organization settings on /settings', async () => {
-    renderApp({}, '/settings')
+    renderApp({}, '/service/settings')
     expect(
       await screen.findByRole('heading', { name: 'Налаштування організації' }),
     ).toBeInTheDocument()
   })
 
   it('asks to sign in without a session', async () => {
-    renderApp({ authApi: signedOut }, '/calendar')
+    renderApp({ authApi: signedOut }, '/service/calendar')
     expect(await screen.findByRole('link', { name: 'Увійти через Google' })).toHaveAttribute(
       'href',
-      '/api/auth/google/start?returnTo=%2Fcalendar',
+      '/api/auth/google/start?returnTo=%2Fservice%2Fcalendar',
     )
   })
 
@@ -107,5 +127,55 @@ describe('App', () => {
     renderApp({ config: new ConfigError('environment must be one of …') })
     expect(screen.getByRole('alert')).toHaveTextContent(/конфігурац/i)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
+
+describe('App addresses', () => {
+  const google = () => screen.findByRole('link', { name: 'Увійти через Google' })
+
+  it('shows the service page at / to a guest, signing in to the workspace', async () => {
+    renderApp({ authApi: signedOut }, '/')
+    expect(await google()).toHaveAttribute('href', '/api/auth/google/start?returnTo=%2Fservice')
+    expect(screen.getByRole('heading', { name: 'Як почати' })).toBeInTheDocument()
+  })
+
+  it('shows the service page at / to a signed-in user, with a way into the workspace', async () => {
+    renderApp({}, '/')
+    expect(await screen.findByRole('link', { name: 'Відкрити Zapys' })).toHaveAttribute(
+      'href',
+      '/service',
+    )
+    expect(screen.queryByRole('link', { name: 'Увійти через Google' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Розділи' })).not.toBeInTheDocument()
+  })
+
+  it('shows the home page with module tiles at /service', async () => {
+    renderApp({}, '/service')
+    expect(await screen.findByRole('list', { name: 'Модулі' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/service$/)
+  })
+
+  it('shows the service page to a guest on a workspace address and returns there', async () => {
+    renderApp({ authApi: signedOut }, '/service/people')
+    expect(await google()).toHaveAttribute(
+      'href',
+      '/api/auth/google/start?returnTo=%2Fservice%2Fpeople',
+    )
+  })
+
+  it.each([
+    ['/calendar?view=week', '/service/calendar?view=week'],
+    ['/people/p1/edit', '/service/people/p1/edit'],
+    ['/settings', '/service/settings'],
+  ])('moves the former address %s to %s', async (from, to) => {
+    renderApp({}, from)
+    await screen.findByRole('navigation', { name: 'Розділи' })
+    expect(screen.getByTestId('location')).toHaveTextContent(to)
+  })
+
+  it('shows "Сторінку не знайдено" with a link to the service page for an unknown address', async () => {
+    renderApp({ authApi: signedOut }, '/unknown')
+    expect(await screen.findByRole('heading', { name: 'Сторінку не знайдено' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'На головну' })).toHaveAttribute('href', '/')
   })
 })

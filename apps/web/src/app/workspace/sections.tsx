@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { PeopleSection } from '../../modules/people/ui/PeopleSection'
-import { CalendarIcon, PeopleIcon, SalesIcon, ServicesIcon, StorageIcon } from './icons'
+import { CalendarIcon, HomeIcon, PeopleIcon, SalesIcon, ServicesIcon, StorageIcon } from './icons'
 import { Calendar, Sales, Services, Storage } from './OrganizationSections'
 
 export type Section = {
   id: string
+  /** Route path inside the workspace; links add the `/service` prefix. */
   path: string
   title: string
   icon: () => ReactNode
@@ -50,4 +51,10 @@ export const sections: Section[] = [
   },
 ]
 
-export const DEFAULT_SECTION_PATH = '/calendar'
+export type NavItem = Pick<Section, 'id' | 'path' | 'title' | 'icon'>
+
+/** Navigation: the home page first, then the sections (workspace spec). */
+export const navItems: NavItem[] = [
+  { id: 'home', path: '', title: 'Головна', icon: HomeIcon },
+  ...sections,
+]

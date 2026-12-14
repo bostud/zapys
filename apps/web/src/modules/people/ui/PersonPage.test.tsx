@@ -17,18 +17,23 @@ describe('PersonPage', () => {
       },
       { id: 'p3', fullName: 'Марта Лис', referredById: 'p2', archived: true },
     ])
-    renderWithRouter(<PeopleSection />, '/people/p2')
+    renderWithRouter(<PeopleSection />, '/service/people/p2')
 
-    expect(await screen.findByRole('heading', { name: 'Ірина Бойко' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '+380 67 123 4567' })).toHaveAttribute(
+    const heading = await screen.findByRole('heading', { name: 'Ірина Бойко' })
+    expect(heading.closest('.person__head')!.querySelector('.avatar')).toHaveTextContent('ІБ')
+    expect(screen.getByRole('link', { name: 'Подзвонити' })).toHaveAttribute(
       'href',
       'tel:+380671234567',
     )
-    const insta = screen.getByRole('link', { name: /instagram/i })
+    expect(screen.getByText('+380 67 123 4567')).toBeInTheDocument()
+    const insta = screen.getByRole('link', { name: 'Instagram' })
     expect(insta).toHaveAttribute('href', 'https://instagram.com/irina')
     expect(insta).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.getByText('Від:').parentElement).toHaveTextContent('Від: Олена Коваль')
-    expect(screen.getByRole('link', { name: 'Олена Коваль' })).toHaveAttribute('href', '/people/p1')
+    expect(screen.getByRole('link', { name: 'Олена Коваль' })).toHaveAttribute(
+      'href',
+      '/service/people/p1',
+    )
 
     const referrals = screen.getByRole('list', { name: 'Привела' })
     expect(within(referrals).getByRole('link', { name: /Марта Лис/ })).toHaveTextContent(
@@ -36,18 +41,29 @@ describe('PersonPage', () => {
     )
   })
 
+  it('has no contact buttons for a person without phone and links', async () => {
+    fakePeopleApi([{ id: 'p1', fullName: 'Мирослава' }])
+    renderWithRouter(<PeopleSection />, '/service/people/p1')
+    const heading = await screen.findByRole('heading', { name: 'Мирослава' })
+    expect(heading.closest('.person__head')!.querySelector('.avatar')).toHaveTextContent(/^М$/)
+    expect(screen.queryByRole('link', { name: 'Подзвонити' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Зв’язок' })).toBeNull()
+  })
+
   it('shows "—" for activity without data and zero counters', async () => {
     fakePeopleApi([{ id: 'p1', fullName: 'Олена Коваль' }])
-    renderWithRouter(<PeopleSection />, '/people/p1')
+    renderWithRouter(<PeopleSection />, '/service/people/p1')
 
     const activity = await screen.findByRole('region', { name: 'Зведення активності' })
     const value = (label: string) => within(activity).getByText(label).nextElementSibling
-    expect(value('Остання послуга')).toHaveTextContent('—')
-    expect(value('Останній візит')).toHaveTextContent('—')
-    expect(value('Останній продаж')).toHaveTextContent('—')
-    expect(value('Усього послуг')).toHaveTextContent('0')
-    expect(value('Усього візитів')).toHaveTextContent('0')
-    expect(value('Усього продажів')).toHaveTextContent('0')
+    expect(value('Візити')).toHaveTextContent('0')
+    expect(value('Послуги')).toHaveTextContent('0')
+    expect(value('Продажі')).toHaveTextContent('0')
+    const events = screen.getByRole('region', { name: 'Останні події' })
+    const event = (label: string) => within(events).getByText(label).nextElementSibling
+    expect(event('Останній візит')).toHaveTextContent('—')
+    expect(event('Остання послуга')).toHaveTextContent('—')
+    expect(event('Останній продаж')).toHaveTextContent('—')
   })
 
   it('shows activity values', async () => {
@@ -69,26 +85,30 @@ describe('PersonPage', () => {
         },
       },
     ])
-    renderWithRouter(<PeopleSection />, '/people/p1')
+    renderWithRouter(<PeopleSection />, '/service/people/p1')
     const activity = await screen.findByRole('region', { name: 'Зведення активності' })
-    expect(within(activity).getByText('Остання послуга').nextElementSibling).toHaveTextContent(
+    const stat = (label: string) => within(activity).getByText(label).nextElementSibling
+    expect(stat('Візити')).toHaveTextContent('2')
+    expect(stat('Послуги')).toHaveTextContent('3')
+    expect(stat('Продажі')).toHaveTextContent('2')
+    const events = screen.getByRole('region', { name: 'Останні події' })
+    expect(within(events).getByText('Остання послуга').nextElementSibling).toHaveTextContent(
       'Стрижка, 21.03.2026',
     )
-    expect(within(activity).getByText('Останній візит').nextElementSibling).toHaveTextContent(
+    expect(within(events).getByText('Останній візит').nextElementSibling).toHaveTextContent(
       '21.03.2026',
     )
     // The sale is from the sales API: its date and final price.
     expect(
-      within(activity)
+      within(events)
         .getByText('Останній продаж')
         .nextElementSibling!.textContent!.replace(/\u00a0/g, ' '),
     ).toBe('10.05.2026, 495,00 грн')
-    expect(within(activity).getByText('Усього продажів').nextElementSibling).toHaveTextContent('2')
   })
 
   it('archives and restores', async () => {
     const api = fakePeopleApi([{ id: 'p1', fullName: 'Олена Коваль' }])
-    renderWithRouter(<PeopleSection />, '/people/p1')
+    renderWithRouter(<PeopleSection />, '/service/people/p1')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Архівувати' }))
     expect(await screen.findByText('У архіві')).toBeInTheDocument()
@@ -101,7 +121,29 @@ describe('PersonPage', () => {
 
   it('shows "not found" for a missing person', async () => {
     fakePeopleApi([])
-    renderWithRouter(<PeopleSection />, '/people/nope')
+    renderWithRouter(<PeopleSection />, '/service/people/nope')
     expect(await screen.findByRole('heading', { name: 'Людину не знайдено' })).toBeInTheDocument()
+  })
+})
+
+describe('PersonPage: «Записати»', () => {
+  it('opens the day view of the calendar with this person', async () => {
+    fakePeopleApi([{ id: 'p1', fullName: 'Олена Коваль' }])
+    renderWithRouter(<PeopleSection />, '/service/people/p1')
+    const book = await screen.findByRole('link', { name: 'Записати' })
+    const url = new URL(book.getAttribute('href')!, 'http://x')
+    expect(url.pathname).toBe('/service/calendar')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      view: 'day',
+      person: 'p1',
+      personName: 'Олена Коваль',
+    })
+  })
+
+  it('is not offered for an archived person', async () => {
+    fakePeopleApi([{ id: 'p1', fullName: 'Олена Коваль', archived: true }])
+    renderWithRouter(<PeopleSection />, '/service/people/p1')
+    await screen.findByText('У архіві')
+    expect(screen.queryByRole('link', { name: 'Записати' })).toBeNull()
   })
 })

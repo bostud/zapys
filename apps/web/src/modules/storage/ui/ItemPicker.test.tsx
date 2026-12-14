@@ -24,7 +24,7 @@ describe('ItemPicker', () => {
       { id: 'i2', name: 'Пилка', quantity: 0 },
       { id: 'i3', name: 'Старий лак', quantity: 5, archived: true },
     ])
-    renderWithRouter(<Harness />, '/sales/new', '/sales/*')
+    renderWithRouter(<Harness />, '/service/sales/new', '/service/sales/*')
     const select = screen.getByRole('combobox', { name: 'Товар' })
     const option = await within(select).findByRole('option', { name: /Крем для рук/ })
     expect(option.textContent!.replace(/\u00a0/g, ' ')).toBe('Крем для рук · 200,00 грн · 10 шт')

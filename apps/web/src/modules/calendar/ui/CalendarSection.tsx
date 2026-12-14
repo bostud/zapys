@@ -1,6 +1,7 @@
 import { NavLink, Route, Routes } from 'react-router'
 import { CalendarView } from './CalendarView'
 import { ComparisonView } from './ComparisonView'
+import { servicePath } from '../../../shared/routes'
 
 type Props = {
   /** The organization's time zone. */
@@ -15,10 +16,10 @@ export function CalendarSection({ tz, now }: Props) {
     <section className="section calendar">
       <h2>Календар</h2>
       <nav aria-label="Вкладки календаря" className="tabs">
-        <NavLink to="/calendar" end>
+        <NavLink to={servicePath('/calendar')} end>
           Календар
         </NavLink>
-        <NavLink to="/calendar/compare">Порівняння</NavLink>
+        <NavLink to={servicePath('/calendar/compare')}>Порівняння</NavLink>
       </nav>
       <Routes>
         <Route index element={<CalendarView tz={tz} now={now} />} />

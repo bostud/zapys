@@ -1,4 +1,5 @@
 import type { VitePWAOptions } from 'vite-plugin-pwa'
+import { theme } from './src/shared/ui/palette.ts'
 
 // PWA behaviour (web-pwa-shell spec). Kept separate from vite.config.ts so it
 // can be unit-tested.
@@ -10,11 +11,11 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     short_name: 'Zapys',
     description: 'Ведення робочої діяльності',
     lang: 'uk',
-    start_url: '/',
+    start_url: '/service',
     scope: '/',
     display: 'standalone',
-    background_color: '#f5f1e8',
-    theme_color: '#1f3a5f',
+    background_color: theme.bg,
+    theme_color: theme.primary,
     icons: [
       { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -24,7 +25,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
   workbox: {
     // Precache the static shell only. config.js differs per environment, so it
     // is never precached; it is fetched network-first below.
-    globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+    globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
     globIgnores: ['config.js'],
     navigateFallback: '/index.html',
     navigateFallbackDenylist: [/^\/api\//],

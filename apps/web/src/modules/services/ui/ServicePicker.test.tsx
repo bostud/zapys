@@ -24,7 +24,7 @@ describe('ServicePicker', () => {
       { id: 's1', name: 'Манікюр', price: 60000, durationMinutes: 90 },
       { id: 's2', name: 'Педикюр', active: false },
     ])
-    renderWithRouter(<Harness />, '/calendar', '/calendar')
+    renderWithRouter(<Harness />, '/service/calendar', '/service/calendar')
 
     const picker = await screen.findByRole('combobox', { name: 'Послуга' })
     const option = await screen.findByRole('option', { name: /Манікюр/ })
@@ -44,8 +44,8 @@ describe('ServicePicker', () => {
         current={{ id: 's9', name: 'Стара послуга' }}
         onChange={() => {}}
       />,
-      '/calendar',
-      '/calendar',
+      '/service/calendar',
+      '/service/calendar',
     )
     expect(await screen.findByRole('combobox', { name: 'Послуга' })).toHaveDisplayValue(
       'Стара послуга (неактивна)',

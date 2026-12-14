@@ -23,7 +23,7 @@ function forgetTestUsersOrganization() {
 test('a new user creates their organization once', async ({ page }) => {
   forgetTestUsersOrganization()
 
-  await page.goto('/settings')
+  await page.goto('/service/settings')
   await page.getByRole('link', { name: 'Увійти через Google' }).click()
 
   await expect(page.getByRole('heading', { name: 'Створіть організацію' })).toBeVisible()
@@ -36,7 +36,7 @@ test('a new user creates their organization once', async ({ page }) => {
 
   // Lands on the route it asked for.
   await expect(page.getByRole('heading', { name: 'Налаштування організації' })).toBeVisible()
-  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page).toHaveURL(/\/service\/settings$/)
   await expect(page.getByRole('banner')).toContainText('Студія e2e')
   await expect(page.getByLabel('Валюта')).toHaveValue('EUR')
   await expect(page.getByLabel('Часовий пояс')).toHaveValue('Europe/Warsaw')

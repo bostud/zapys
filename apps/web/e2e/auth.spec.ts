@@ -7,11 +7,11 @@ import { expect, test } from '@playwright/test'
 const signInLink = 'Увійти через Google'
 
 test('deep link survives sign-in, sign-out returns to the sign-in page', async ({ page }) => {
-  await page.goto('/calendar?view=week')
+  await page.goto('/service/calendar?view=week')
   await page.getByRole('link', { name: signInLink }).click()
 
   // API → mock provider → callback → back to the deep link.
-  await expect(page).toHaveURL(/\/calendar\?view=week$/)
+  await expect(page).toHaveURL(/\/service\/calendar\?view=week$/)
   await expect(page.getByText('Локальний розробник', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Вийти' }).click()
@@ -21,6 +21,22 @@ test('deep link survives sign-in, sign-out returns to the sign-in page', async (
   expect((await page.request.get('/api/me')).status()).toBe(401)
   await page.reload()
   await expect(page.getByRole('link', { name: signInLink })).toBeVisible()
+})
+
+test('the service page at / signs a guest in to the workspace and later leads back into it', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Як почати' })).toBeVisible()
+  await page.getByRole('link', { name: signInLink }).click()
+  await expect(page).toHaveURL(/\/service$/)
+  await expect(page.getByRole('button', { name: 'Вийти' })).toBeVisible()
+
+  // Signed in, the root is still the service page, now with the way in.
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: signInLink })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Відкрити Zapys' }).click()
+  await expect(page).toHaveURL(/\/service$/)
 })
 
 test('sign-in start redirects to the provider with PKCE', async ({ request }) => {

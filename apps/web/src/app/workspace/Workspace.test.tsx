@@ -51,10 +51,11 @@ function renderAt(path: string, auth: AuthApi = authApi) {
 const nav = () => screen.findByRole('navigation', { name: 'Розділи' })
 
 describe('workspace', () => {
-  it('shows the organization and five sections in order', async () => {
-    renderAt('/people')
+  it('shows the organization and six navigation items in order', async () => {
+    renderAt('/service/people')
     const links = within(await nav()).getAllByRole('link')
     expect(links.map((l) => l.textContent)).toEqual([
+      'Головна',
       'Календар',
       'Люди',
       'Послуги',
@@ -62,50 +63,103 @@ describe('workspace', () => {
       'Продажі',
     ])
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
-      '/calendar',
-      '/people',
-      '/services',
-      '/storage',
-      '/sales',
+      '/service',
+      '/service/calendar',
+      '/service/people',
+      '/service/services',
+      '/service/storage',
+      '/service/sales',
     ])
     expect(within(screen.getByRole('banner')).getByText('Студія Ліна')).toBeInTheDocument()
   })
 
   it('marks the active section', async () => {
-    renderAt('/storage')
+    renderAt('/service/storage')
     const active = within(await nav()).getByRole('link', { current: 'page' })
     expect(active).toHaveTextContent('Склад')
     expect(screen.getByRole('heading', { name: 'Склад' })).toBeInTheDocument()
   })
 
-  it('redirects / to the calendar', async () => {
-    renderAt('/')
-    expect(await screen.findByRole('heading', { name: 'Календар' })).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/calendar')
+  it('shows the home page at /service and marks «Головна» active', async () => {
+    renderAt('/service')
+    expect(await screen.findByRole('heading', { name: 'Головна' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/service$/)
+    const active = within(await nav()).getByRole('link', { current: 'page' })
+    expect(active).toHaveTextContent('Головна')
+  })
+
+  it('marks only the open section, not «Головна», inside a section', async () => {
+    renderAt('/service/people')
+    const current = within(await nav()).getAllByRole('link', { current: 'page' })
+    expect(current.map((l) => l.textContent)).toEqual(['Люди'])
   })
 
   it('navigates between sections', async () => {
-    renderAt('/calendar')
+    renderAt('/service/calendar')
     await userEvent.click(within(await nav()).getByRole('link', { name: 'Продажі' }))
     expect(await screen.findByRole('heading', { name: 'Продажі' })).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent('/sales')
+    expect(screen.getByTestId('location')).toHaveTextContent('/service/sales')
   })
 
   it('shows "Сторінку не знайдено" for an unknown address', async () => {
-    renderAt('/unknown')
+    renderAt('/service/unknown')
     expect(await screen.findByRole('heading', { name: 'Сторінку не знайдено' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'До календаря' })).toHaveAttribute('href', '/calendar')
+    expect(screen.getByRole('link', { name: 'На головну' })).toHaveAttribute('href', '/service')
     expect(await nav()).toBeInTheDocument()
   })
 
-  it('links the organization name to its settings', async () => {
-    renderAt('/people')
-    await userEvent.click(
-      await within(screen.getByRole('banner')).findByRole('link', { name: 'Студія Ліна' }),
-    )
+  it('links the organization name to the home page', async () => {
+    renderAt('/service/storage')
+    const name = await within(screen.getByRole('banner')).findByRole('link', {
+      name: 'Студія Ліна',
+    })
+    expect(name).toHaveAttribute('href', '/service')
+    await userEvent.click(name)
+    expect(await screen.findByRole('heading', { name: 'Головна' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/service$/)
+  })
+
+  it('opens the organization settings from the «Налаштування» tile, with a way back home', async () => {
+    renderAt('/service')
+    const modules = await screen.findByRole('list', { name: 'Модулі' })
+    await userEvent.click(within(modules).getByRole('link', { name: /Налаштування/ }))
     expect(
       await screen.findByRole('heading', { name: 'Налаштування організації' }),
     ).toBeInTheDocument()
+    expect(screen.getByLabelText('Назва')).toBeInTheDocument()
+    expect(screen.getByLabelText('Часовий пояс')).toBeInTheDocument()
+    expect(screen.getByLabelText('Валюта')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '← Головна' })).toHaveAttribute('href', '/service')
+  })
+
+  it.each([
+    '/service/calendar',
+    '/service/people',
+    '/service/services',
+    '/service/storage',
+    '/service/sales',
+    '/service/people/new',
+  ])('offers «← Головна» on the module page %s (shown on phones and tablets)', async (path) => {
+    renderAt(path)
+    const back = await screen.findByRole('link', { name: '← Головна' })
+    expect(back).toHaveAttribute('href', '/service')
+    expect(back).toHaveClass('back-home')
+  })
+
+  it('has no module «← Головна» on the home page, and only its own in the settings', async () => {
+    renderAt('/service')
+    await screen.findByRole('list', { name: 'Модулі' })
+    expect(screen.queryByRole('link', { name: '← Головна' })).not.toBeInTheDocument()
+
+    await userEvent.click(within(await nav()).getByRole('link', { name: 'Склад' }))
+    await userEvent.click(await screen.findByRole('link', { name: '← Головна' }))
+    expect(await screen.findByRole('list', { name: 'Модулі' })).toBeInTheDocument()
+  })
+
+  it('keeps a single «← Головна» in the organization settings', async () => {
+    renderAt('/service/settings')
+    await screen.findByRole('heading', { name: 'Налаштування організації' })
+    expect(screen.getAllByRole('link', { name: '← Головна' })).toHaveLength(1)
   })
 
   it('keeps navigation working offline and shows the offline state in the section', async () => {
@@ -114,12 +168,12 @@ describe('workspace', () => {
       me: () => (online ? Promise.resolve(user) : Promise.reject(new NetworkError('offline'))),
       logout: () => Promise.resolve(),
     }
-    renderAt('/people', flaky)
+    renderAt('/service/people', flaky)
 
     expect(await screen.findByRole('heading', { name: "Немає з'єднання" })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Повторити' })).toBeInTheDocument()
     await userEvent.click(within(await nav()).getByRole('link', { name: 'Склад' }))
-    expect(screen.getByTestId('location')).toHaveTextContent('/storage')
+    expect(screen.getByTestId('location')).toHaveTextContent('/service/storage')
     expect(screen.getByRole('heading', { name: "Немає з'єднання" })).toBeInTheDocument()
 
     online = true

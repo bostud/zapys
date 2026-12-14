@@ -5,6 +5,7 @@ import { PeopleListPage } from './PeopleListPage'
 import { PersonForm } from './PersonForm'
 import { PersonNotFound, PersonPage } from './PersonPage'
 import { usePerson, useSavePerson } from './queries'
+import { servicePath } from '../../../shared/routes'
 
 /** The «Люди» section: /people, /people/new, /people/:id, /people/:id/edit. */
 export function PeopleSection() {
@@ -24,7 +25,10 @@ function NewPerson() {
   return (
     <section className="section">
       <h2>Нова людина</h2>
-      <PersonForm onSubmit={save.mutateAsync} onSaved={(p) => navigate(`/people/${p.id}`)} />
+      <PersonForm
+        onSubmit={save.mutateAsync}
+        onSaved={(p) => navigate(servicePath(`/people/${p.id}`))}
+      />
     </section>
   )
 }
@@ -50,7 +54,7 @@ function EditPerson() {
               referredBy: p.referredBy,
             }}
             onSubmit={save.mutateAsync}
-            onSaved={() => navigate(`/people/${p.id}`)}
+            onSaved={() => navigate(servicePath(`/people/${p.id}`))}
           />
         </section>
       )}

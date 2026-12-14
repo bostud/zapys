@@ -8,9 +8,9 @@ test('add a service, change its price, deactivate it, find it under «Усі»',
   const name = `Манікюр ${Date.now().toString(36)}`
   const row = () => page.getByRole('row', { name: new RegExp(name) })
 
-  await signIn(page, '/services')
+  await signIn(page, '/service/services')
   await ensureOrganization(page)
-  await page.goto('/services')
+  await page.goto('/service/services')
 
   await page.getByRole('link', { name: 'Додати послугу' }).click()
   await page.getByLabel('Назва').fill(name)

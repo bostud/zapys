@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { TableScroll } from '../../../shared/ui/TableScroll'
 import { formatDate } from '../../../shared/format/date'
 import { formatMoney } from '../../../shared/format/money'
 import { useDebounced } from '../../../shared/hooks/useDebounced'
@@ -17,6 +18,7 @@ import {
 } from '../domain/item'
 import { MoneyCell } from './MoneyCell'
 import { useStorageList } from './queries'
+import { servicePath } from '../../../shared/routes'
 
 type Props = {
   /** The organization's time zone. */
@@ -66,7 +68,7 @@ export function StoragePage({ tz, now }: Props) {
     <section className="section">
       <div className="section__toolbar">
         <h2>Склад</h2>
-        <Link className="button" to="/storage/new">
+        <Link className="button" to={servicePath('/storage/new')}>
           Додати товар
         </Link>
       </div>
@@ -97,59 +99,61 @@ export function StoragePage({ tz, now }: Props) {
           items.length === 0 ? (
             <Empty>{q || filter !== 'all' ? 'Нічого не знайдено.' : 'Товарів ще немає.'}</Empty>
           ) : (
-            <table aria-label="Склад" className="data-table storage-table">
-              <thead>
-                <tr>
-                  <th scope="col">Назва</th>
-                  <th scope="col">Залишок</th>
-                  <th scope="col">Закупівля</th>
-                  <th scope="col">Продаж</th>
-                  <th scope="col">Прибуток з одиниці</th>
-                  <th scope="col">Залишок за закупівлею</th>
-                  <th scope="col">Залишок за продажем</th>
-                  <th scope="col">Закладений прибуток</th>
-                  <th scope="col">Останній продаж</th>
-                  <th scope="col">Продано</th>
-                  <th scope="col">Прибуток за період</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((it) => (
-                  <tr key={it.id} className={it.archived ? 'is-inactive' : undefined}>
-                    <th scope="row">
-                      <Link to={`/storage/${it.id}`}>{it.name}</Link>
-                    </th>
-                    <td data-label="Залишок">{formatQuantity(it.quantity, it.unit)}</td>
-                    <td data-label="Закупівля">{formatMoney(it.buyPrice)}</td>
-                    <td data-label="Продаж">{formatMoney(it.sellPrice)}</td>
-                    <MoneyCell value={it.unitProfit} label="Прибуток з одиниці" />
-                    <td data-label="Залишок за закупівлею">{formatMoney(it.stockCost)}</td>
-                    <td data-label="Залишок за продажем">{formatMoney(it.stockValue)}</td>
-                    <MoneyCell value={it.stockProfit} label="Закладений прибуток" />
-                    <td data-label="Останній продаж">
-                      {it.sales.lastSoldDate ? formatDate(it.sales.lastSoldDate) : '—'}
-                    </td>
-                    <td data-label="Продано">{it.sales.sold}</td>
-                    <MoneyCell value={it.sales.profit} label="Прибуток за період" />
+            <TableScroll label="Склад">
+              <table aria-label="Склад" className="data-table storage-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Назва</th>
+                    <th scope="col">Залишок</th>
+                    <th scope="col">Закупівля</th>
+                    <th scope="col">Продаж</th>
+                    <th scope="col">Прибуток з одиниці</th>
+                    <th scope="col">Залишок за закупівлею</th>
+                    <th scope="col">Залишок за продажем</th>
+                    <th scope="col">Закладений прибуток</th>
+                    <th scope="col">Останній продаж</th>
+                    <th scope="col">Продано</th>
+                    <th scope="col">Прибуток за період</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row">Разом</th>
-                  <td />
-                  <td />
-                  <td />
-                  <td />
-                  <td data-label="Залишок за закупівлею">{formatMoney(totals.stockCost)}</td>
-                  <td data-label="Залишок за продажем">{formatMoney(totals.stockValue)}</td>
-                  <MoneyCell value={totals.stockProfit} label="Закладений прибуток" />
-                  <td />
-                  <td />
-                  <MoneyCell value={totals.salesProfit} label="Прибуток за період" />
-                </tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody>
+                  {items.map((it) => (
+                    <tr key={it.id} className={it.archived ? 'is-inactive' : undefined}>
+                      <th scope="row">
+                        <Link to={servicePath(`/storage/${it.id}`)}>{it.name}</Link>
+                      </th>
+                      <td data-label="Залишок">{formatQuantity(it.quantity, it.unit)}</td>
+                      <td data-label="Закупівля">{formatMoney(it.buyPrice)}</td>
+                      <td data-label="Продаж">{formatMoney(it.sellPrice)}</td>
+                      <MoneyCell value={it.unitProfit} label="Прибуток з одиниці" />
+                      <td data-label="Залишок за закупівлею">{formatMoney(it.stockCost)}</td>
+                      <td data-label="Залишок за продажем">{formatMoney(it.stockValue)}</td>
+                      <MoneyCell value={it.stockProfit} label="Закладений прибуток" />
+                      <td data-label="Останній продаж">
+                        {it.sales.lastSoldDate ? formatDate(it.sales.lastSoldDate) : '—'}
+                      </td>
+                      <td data-label="Продано">{it.sales.sold}</td>
+                      <MoneyCell value={it.sales.profit} label="Прибуток за період" />
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">Разом</th>
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td data-label="Залишок за закупівлею">{formatMoney(totals.stockCost)}</td>
+                    <td data-label="Залишок за продажем">{formatMoney(totals.stockValue)}</td>
+                    <MoneyCell value={totals.stockProfit} label="Закладений прибуток" />
+                    <td />
+                    <td />
+                    <MoneyCell value={totals.salesProfit} label="Прибуток за період" />
+                  </tr>
+                </tfoot>
+              </table>
+            </TableScroll>
           )
         }
       </QueryView>

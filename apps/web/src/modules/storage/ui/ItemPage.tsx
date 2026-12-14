@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { TableScroll } from '../../../shared/ui/TableScroll'
 import { ApiError } from '../../../shared/api/client'
 import { formatDate } from '../../../shared/format/date'
 import { formatMoney } from '../../../shared/format/money'
@@ -12,6 +13,7 @@ import {
   writeOffReasonLabel,
 } from '../domain/item'
 import { useItem, useMovements, useSetArchived } from './queries'
+import { servicePath } from '../../../shared/routes'
 
 /** An item's card: values, «усього надійшло», history and actions. */
 export function ItemPage() {
@@ -36,7 +38,7 @@ function ItemCard({ item }: { item: Item }) {
   return (
     <section className="section">
       <p>
-        <Link to="/storage">← Склад</Link>
+        <Link to={servicePath('/storage')}>← Склад</Link>
       </p>
       <div className="section__toolbar">
         <h2>{item.name}</h2>
@@ -53,13 +55,13 @@ function ItemCard({ item }: { item: Item }) {
         </dl>
       </section>
       <div className="actions">
-        <Link className="button" to={`/storage/${item.id}/receipt`}>
+        <Link className="button" to={servicePath(`/storage/${item.id}/receipt`)}>
           Надходження
         </Link>
-        <Link className="button" to={`/storage/${item.id}/write-off`}>
+        <Link className="button" to={servicePath(`/storage/${item.id}/write-off`)}>
           Списання
         </Link>
-        <Link to={`/storage/${item.id}/edit`}>Редагувати</Link>
+        <Link to={servicePath(`/storage/${item.id}/edit`)}>Редагувати</Link>
         <button
           type="button"
           disabled={setArchived.isPending}
@@ -104,30 +106,32 @@ function History({ item }: { item: Item }) {
         moves.length === 0 ? (
           <Empty>Рухів ще не було.</Empty>
         ) : (
-          <table aria-label="Історія рухів" className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Дата</th>
-                <th scope="col">Рух</th>
-                <th scope="col">Кількість</th>
-                <th scope="col">Вартість</th>
-                <th scope="col">Причина</th>
-              </tr>
-            </thead>
-            <tbody>
-              {moves.map((m) => (
-                <tr key={m.id}>
-                  <td data-label="Дата">{formatDateTime(m.occurredAt)}</td>
-                  <td data-label="Рух">{movementLabel(m.kind)}</td>
-                  <td data-label="Кількість">
-                    {formatQuantity(m.quantity, item.unit, { sign: true })}
-                  </td>
-                  <td data-label="Вартість">{costOf(m, item.unit)}</td>
-                  <td data-label="Причина">{reasonOf(m)}</td>
+          <TableScroll label="Історія рухів">
+            <table aria-label="Історія рухів" className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Дата</th>
+                  <th scope="col">Рух</th>
+                  <th scope="col">Кількість</th>
+                  <th scope="col">Вартість</th>
+                  <th scope="col">Причина</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {moves.map((m) => (
+                  <tr key={m.id}>
+                    <td data-label="Дата">{formatDateTime(m.occurredAt)}</td>
+                    <td data-label="Рух">{movementLabel(m.kind)}</td>
+                    <td data-label="Кількість">
+                      {formatQuantity(m.quantity, item.unit, { sign: true })}
+                    </td>
+                    <td data-label="Вартість">{costOf(m, item.unit)}</td>
+                    <td data-label="Причина">{reasonOf(m)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         )
       }
     </QueryView>
@@ -138,7 +142,7 @@ export function ItemNotFound() {
   return (
     <section className="section">
       <h2>Товар не знайдено</h2>
-      <Link to="/storage">До складу</Link>
+      <Link to={servicePath('/storage')}>До складу</Link>
     </section>
   )
 }

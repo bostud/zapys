@@ -1,0 +1,277 @@
+/* Shared components (design-system spec): cards, pill buttons, badges,
+   chips, module tiles, stat cards, avatar, floating action button. */
+
+.card {
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+}
+
+/* Buttons: pill-shaped; .btn works on <a> and <button>. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn--primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.btn--accent {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.btn--soft {
+  border-color: transparent;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.btn--danger {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+}
+.btn--block {
+  width: 100%;
+  min-height: 52px;
+  font-size: 1.05rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.15rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-cancelled-bg);
+  color: var(--color-cancelled-text);
+}
+.badge--accent {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.5rem;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.1;
+}
+.chip__top {
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+.chip__main {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+/* Module tiles on the home page: two columns on phones, the last odd tile
+   spans the full row. */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tile-grid > li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 768px) {
+  .tile-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .tile-grid > li:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 9.5rem;
+  height: 100%;
+  padding: var(--space-4);
+  border-radius: var(--radius-tile);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  color: var(--color-text);
+  text-align: center;
+  text-decoration: none;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+.tile:hover {
+  box-shadow: var(--shadow-raised);
+}
+.tile:active {
+  transform: scale(0.98);
+}
+.tile__icon {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 1.1rem;
+  background: var(--tile-tint, var(--color-primary-soft));
+  color: var(--tile-ink, var(--color-primary));
+}
+.tile__icon svg {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+.tile__label {
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+.tile__count {
+  min-height: 1.3em;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stat cards (person card, totals). */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.stat {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.stat dt {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+.stat dd {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--avatar-size, 5.5rem);
+  height: var(--avatar-size, 5.5rem);
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: calc(var(--avatar-size, 5.5rem) * 0.36);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 0 4px var(--color-surface);
+}
+
+/* Floating action button with its menu; sits above the bottom navigation. */
+.fab {
+  position: fixed;
+  z-index: 15;
+  right: var(--space-4);
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-4));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+@media (min-width: 768px) {
+  .fab {
+    right: var(--space-6);
+    bottom: var(--space-6);
+  }
+}
+.fab__button {
+  display: grid;
+  place-items: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: var(--shadow-raised);
+}
+.fab__button svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  transition: transform 150ms ease;
+}
+.fab__button[aria-expanded='true'] svg {
+  transform: rotate(45deg);
+}
+.fab__menu {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 13rem;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+.fab__menu a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.fab__menu a:hover,
+.fab__menu a:focus-visible {
+  background: var(--color-primary-soft);
+}
+
+/* A primary action pinned to the bottom of the screen, above the navigation. */
+.sticky-action {
+  position: sticky;
+  z-index: 5;
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-3));
+  margin-top: var(--space-5);
+}
+@media (min-width: 768px) {
+  .sticky-action {
+    bottom: var(--space-4);
+    max-width: 24rem;
+  }
+}

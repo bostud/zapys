@@ -4,6 +4,7 @@ import { QueryView } from '../../../shared/ui/QueryView'
 import { ServiceForm } from './ServiceForm'
 import { ServicesPage } from './ServicesPage'
 import { useSaveService, useService, useSetActive } from './queries'
+import { servicePath } from '../../../shared/routes'
 
 type Props = { tz: string; now?: Date }
 
@@ -24,10 +25,10 @@ function NewService() {
   return (
     <section className="section">
       <p>
-        <Link to="/services">← Послуги</Link>
+        <Link to={servicePath('/services')}>← Послуги</Link>
       </p>
       <h2>Нова послуга</h2>
-      <ServiceForm onSubmit={save.mutateAsync} onSaved={() => navigate('/services')} />
+      <ServiceForm onSubmit={save.mutateAsync} onSaved={() => navigate(servicePath('/services'))} />
     </section>
   )
 }
@@ -44,7 +45,7 @@ function EditService() {
       {(s) => (
         <section className="section">
           <p>
-            <Link to="/services">← Послуги</Link>
+            <Link to={servicePath('/services')}>← Послуги</Link>
           </p>
           <div className="section__toolbar">
             <h2>{s.name}</h2>
@@ -54,7 +55,7 @@ function EditService() {
             key={s.id}
             initial={s}
             onSubmit={save.mutateAsync}
-            onSaved={() => navigate('/services')}
+            onSaved={() => navigate(servicePath('/services'))}
           />
           {!s.active && <p>Неактивна послуга не пропонується для нових записів.</p>}
           <button
@@ -79,7 +80,7 @@ function ServiceNotFound() {
   return (
     <section className="section">
       <h2>Послугу не знайдено</h2>
-      <Link to="/services">До списку послуг</Link>
+      <Link to={servicePath('/services')}>До списку послуг</Link>
     </section>
   )
 }

@@ -38,5 +38,6 @@ test('a new version is offered and activated only after confirmation', async ({ 
   expect(
     await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting),
   ).toBe(false)
-  await expect(page.getByRole('status')).toHaveText("з'єднано")
+  await expect(page.getByRole('status')).toHaveAttribute('data-status', 'online')
+  await expect(page.getByRole('status')).toBeEmpty()
 })

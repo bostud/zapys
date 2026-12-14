@@ -15,7 +15,7 @@ describe('OrganizationGate', () => {
     renderWorkspace()
 
     expect(await screen.findByRole('heading', { name: 'Створіть організацію' })).toBeInTheDocument()
-    expect(screen.queryByText(/на \/people/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/на \/service\/people/)).not.toBeInTheDocument()
   })
 
   it('renders the route for a user with an organization', async () => {
@@ -25,7 +25,7 @@ describe('OrganizationGate', () => {
     )
     renderWorkspace()
 
-    expect(await screen.findByText('Студія Ліна на /people')).toBeInTheDocument()
+    expect(await screen.findByText('Студія Ліна на /service/people')).toBeInTheDocument()
   })
 
   it('does not ask for an organization before sign-in', async () => {
@@ -56,6 +56,6 @@ describe('OrganizationGate', () => {
 
     const retry = await screen.findByRole('button', { name: 'Спробувати знову' })
     retry.click()
-    expect(await screen.findByText('Студія Ліна на /people')).toBeInTheDocument()
+    expect(await screen.findByText('Студія Ліна на /service/people')).toBeInTheDocument()
   })
 })

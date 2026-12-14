@@ -35,11 +35,11 @@ async function seed(page: Page) {
 test('sell two items with 10 % off, check profit and stock, cancel and get the stock back', async ({
   page,
 }) => {
-  await signIn(page, '/sales')
+  await signIn(page, '/service/sales')
   await ensureOrganization(page)
   const { person, cream, oil } = await seed(page)
   const stock = async (id: string) => {
-    await page.goto(`/storage/${id}`)
+    await page.goto(`/service/storage/${id}`)
     return page
       .getByRole('region', { name: 'Значення' })
       .getByText('Залишок', { exact: true })
@@ -52,7 +52,7 @@ test('sell two items with 10 % off, check profit and stock, cancel and get the s
       .locator('+ dd')
   const line = (n: number) => page.getByRole('group', { name: `Рядок ${n}` })
 
-  await page.goto('/sales')
+  await page.goto('/service/sales')
   await page.getByRole('link', { name: 'Оформити продаж' }).click()
   await page.getByRole('combobox', { name: 'Покупець' }).fill(person)
   await page.getByRole('option', { name: person }).click()
