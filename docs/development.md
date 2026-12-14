@@ -38,7 +38,7 @@
    - e2e для поведінки PWA.
 3. **Green.** Написати мінімальний код, щоб тест пройшов.
 4. **Refactor.** Покращити код, поки `make test` лишається зеленим.
-5. Повторити для наступного сценарію. Коли всі сценарії покрито, відкрити PR у `dev`.
+5. Повторити для наступного сценарію. Коли всі сценарії покрито, відкрити PR у `develop`.
 
 ## Команди
 
@@ -53,6 +53,8 @@
 | `make test-web` | Vitest |
 | `make test-e2e` | `make up`, потім обидва e2e-набори |
 | `make test-e2e-http` | HTTP e2e через go-api-tester (`e2e/http/*.yaml`) проти `E2E_APP_URL` |
+| `make lint-deploy` | actionlint, shellcheck, `docker compose config` і `nginx -t` для файлів розгортання |
+| `make test-deploy` | Тести серверного `deploy.sh` на імітації VPS у Docker (не від root) |
 | `make test-e2e-browser` | Браузерні сценарії PWA (Playwright): офлайн, кеш `/api/`, оновлення |
 | `make lint` | golangci-lint, ESLint, Prettier, typecheck |
 | `make migrate` | Застосувати міграції до локальної БД |
@@ -61,15 +63,17 @@
 
 ```mermaid
 flowchart LR
-    F[feature/*] -->|PR| DEV[dev] -->|автоматично| STG[staging]
-    DEV -->|PR dev → main| MAIN[main] -->|автоматично| PROD[production]
+    F[feature/*] -->|PR| DEV[develop]
+    DEV -->|PR develop → main| MAIN[main]
+    DEV -.->|deploy-manual вручну| VPS[VPS]
+    MAIN -.->|deploy-manual вручну| VPS
 ```
 
-1. Розробник створює гілку `feature/<назва>` від `dev`.
-2. Відкриває PR у `dev`, де CI запускає всі перевірки. Злиття можливе лише при зеленому CI.
-3. Після злиття в `dev` зміна автоматично розгортається на staging.
-4. Реліз: PR `dev` → `main`, після злиття зміна розгортається на production.
-5. Прямий push у `dev` і `main` заборонено.
+1. Розробник створює гілку `feature/<назва>` від `develop`.
+2. Відкриває PR у `develop`, де CI запускає всі перевірки. Злиття можливе лише при зеленому CI.
+3. Реліз: PR `develop` → `main`.
+4. Злиття нічого не розгортає. Розгортання на VPS запускається вручну workflow `deploy-manual` з `develop` або `main` ([docs/deployment.md](deployment.md#розгортання)). Оточення одне, тож розгортання з `develop` теж іде на робочий сервер.
+5. Прямий push у `develop` і `main` заборонено.
 
 ## Правила
 

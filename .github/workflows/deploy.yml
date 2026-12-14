@@ -1,20 +1,17 @@
-# Deploys already published images to one environment over SSH (delivery-pipeline,
-# container-runtime specs). Called by pipeline.yml (after CI + publish) and
-# rollback.yml (an existing tag, no build).
+# Deploys already published images to the VPS over SSH (delivery-pipeline,
+# container-runtime specs). Called by deploy-manual.yml (after guard, CI and
+# publish) and rollback.yml (an existing tag, no build). The server side is
+# deploy/remote/deploy.sh: backup, migrations, start (docs/deployment.md).
 #
-# GitHub Environment (staging | production):
-#   secrets: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS
-#   vars:    APP_DOMAIN (e.g. staging.zapys.example)
-# Server: /opt/zapys/<environment>/.env prepared by hand (docs/deployment.md).
+# Repository secrets: VPS_SSH_HOST, VPS_SSH_USER, VPS_SSH_KEY,
+#                     VPS_SSH_KNOWN_HOSTS (optional, recommended)
+# Repository variable: APP_DOMAIN (e.g. zapys.example.com)
+# Server: /opt/zapys/.env prepared by hand.
 name: deploy
 
 on:
   workflow_call:
     inputs:
-      environment:
-        description: staging or production
-        required: true
-        type: string
       image_tag:
         description: Image tag to deploy (full commit SHA)
         required: true
@@ -23,71 +20,79 @@ on:
         description: e.g. ghcr.io/<owner>
         required: true
         type: string
+    secrets:
+      VPS_SSH_HOST:
+        required: false
+      VPS_SSH_USER:
+        required: false
+      VPS_SSH_KEY:
+        required: false
+      VPS_SSH_KNOWN_HOSTS:
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   deploy:
-    name: deploy → ${{ inputs.environment }}
+    name: deploy → VPS
     runs-on: ubuntu-latest
+    # No secrets live here: the environment only records deployment history.
     environment:
-      name: ${{ inputs.environment }}
+      name: production
       url: https://${{ vars.APP_DOMAIN }}
-    # One deploy per environment at a time; queued runs wait instead of cancelling.
+    # Deploys and rollbacks queue up instead of cancelling each other.
     concurrency:
-      group: deploy-${{ inputs.environment }}
+      group: deploy
       cancel-in-progress: false
     env:
-      TARGET_ENV: ${{ inputs.environment }}
       IMAGE_TAG: ${{ inputs.image_tag }}
       IMAGE_REGISTRY: ${{ inputs.image_registry }}
       APP_DOMAIN: ${{ vars.APP_DOMAIN }}
-      SSH_HOST: ${{ secrets.SSH_HOST }}
-      SSH_USER: ${{ secrets.SSH_USER }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Validate inputs
+      - name: Validate inputs and settings
+        env:
+          VPS_SSH_HOST: ${{ secrets.VPS_SSH_HOST }}
+          VPS_SSH_USER: ${{ secrets.VPS_SSH_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
-          case "$TARGET_ENV" in staging|production) ;; *) echo "invalid environment: $TARGET_ENV"; exit 1;; esac
-          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "image_tag must be a full commit SHA"; exit 1; }
-          [[ "$IMAGE_REGISTRY" =~ ^ghcr\.io/[a-z0-9._-]+$ ]] || { echo "invalid image_registry"; exit 1; }
-          [ -n "$APP_DOMAIN" ] || { echo "vars.APP_DOMAIN is not set for $TARGET_ENV"; exit 1; }
+          deploy/ci/check-settings.sh
+          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::image_tag must be a full commit SHA"; exit 1; }
+          [[ "$IMAGE_REGISTRY" =~ ^ghcr\.io/[a-z0-9._-]+$ ]] || { echo "::error::invalid image_registry"; exit 1; }
 
       - name: Configure SSH
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          VPS_SSH_HOST: ${{ secrets.VPS_SSH_HOST }}
+          VPS_SSH_USER: ${{ secrets.VPS_SSH_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          if [ -n "$VPS_SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::VPS_SSH_KNOWN_HOSTS is not set: trusting the host key from ssh-keyscan. Set it to pin the server key (docs/deployment.md)."
+            ssh-keyscan -t ed25519 "$VPS_SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null
+            [ -s ~/.ssh/known_hosts ] || { echo "::error::ssh-keyscan got no key from the server"; exit 1; }
+          fi
           printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n' \
-            "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
+            "$VPS_SSH_HOST" "$VPS_SSH_USER" > ~/.ssh/config
 
-      - name: Upload compose file and release tag
+      - name: Upload compose file and deploy script
         run: |
-          dir="/opt/zapys/$TARGET_ENV"
-          scp deploy/compose.yaml "target:$dir/compose.yaml"
-          # Client-side expansion of $dir is intended; TARGET_ENV is validated above.
-          # shellcheck disable=SC2029
-          printf 'ENV=%s\nIMAGE_REGISTRY=%s\nIMAGE_TAG=%s\n' "$TARGET_ENV" "$IMAGE_REGISTRY" "$IMAGE_TAG" \
-            | ssh target "cat > $dir/.deploy.env"
+          scp deploy/compose.yaml deploy/remote/deploy.sh target:/opt/zapys/
+          ssh target chmod 755 /opt/zapys/deploy.sh
 
-      - name: Pull, migrate, start
-        # A failed migration stops here: the previous API version keeps running.
+      - name: Backup, migrate, start (deploy.sh)
+        # A failed backup or migration stops here: the previous release keeps running.
         run: |
-          # Client-side expansion of TARGET_ENV is intended (validated above).
+          # Client-side expansion is intended; both values are validated above.
           # shellcheck disable=SC2029
-          ssh target "set -eu
-            cd /opt/zapys/$TARGET_ENV
-            dc='docker compose --env-file .env --env-file .deploy.env'
-            \$dc pull --quiet
-            \$dc --profile migrate run --rm migrate
-            \$dc up -d --wait --wait-timeout 120 --remove-orphans
-            docker image prune -f --filter until=168h >/dev/null"
+          ssh target "/opt/zapys/deploy.sh '$IMAGE_REGISTRY' '$IMAGE_TAG'"
 
       - name: Readiness check (60s)
         run: |

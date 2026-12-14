@@ -1,10 +1,12 @@
-# One environment (staging or production) on the VPS: /opt/zapys/<env>/compose.yaml.
-# Copied by .github/workflows/deploy.yml and run with:
+# The single environment on the VPS: /opt/zapys/compose.yaml.
+# Copied by .github/workflows/deploy.yml and run by deploy/remote/deploy.sh as:
 #   docker compose --env-file .env --env-file .deploy.env <cmd>
 # .env        app settings and secrets, managed by hand on the server (see .env.example)
-# .deploy.env ENV, IMAGE_REGISTRY and IMAGE_TAG, written by CI on every deploy
-# Isolation (container-runtime spec): own project name, volumes and internal network.
-name: zapys-${ENV:?ENV must be staging or production}
+# .deploy.env IMAGE_REGISTRY and IMAGE_TAG of the running release, written by deploy.sh
+# Isolation from other services on the VPS (container-runtime spec): own project
+# and internal network; api and web listen on 127.0.0.1 only, behind host nginx.
+# ZAPYS_NAME is unset on the server; tests override it to stay away from real data.
+name: ${ZAPYS_NAME:-zapys}
 
 x-api: &api
   image: ${IMAGE_REGISTRY:?}/zapys-api:${IMAGE_TAG:?}
@@ -63,10 +65,8 @@ services:
   api:
     <<: *api
     command: ["serve"]
-    networks:
-      internal: {}
-      edge:
-        aliases: ["${ENV}-api"]
+    ports: ["127.0.0.1:${API_HOST_PORT:-18000}:8000"]
+    networks: [internal]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -76,21 +76,22 @@ services:
   web:
     image: ${IMAGE_REGISTRY:?}/zapys-web:${IMAGE_TAG:?}
     environment:
-      WEB_ENVIRONMENT: ${ENV}
-    networks:
-      edge:
-        aliases: ["${ENV}-web"]
+      WEB_ENVIRONMENT: production
+    ports: ["127.0.0.1:${WEB_HOST_PORT:-18080}:8080"]
+    networks: [internal]
     mem_limit: 64m
     restart: unless-stopped
     logging: *logging
 
+# Fixed names, independent of the project name, and external: `docker compose
+# down -v` never deletes them. deploy.sh creates them (idempotent) on every deploy.
 volumes:
   postgres-data:
+    name: ${ZAPYS_NAME:-zapys}-postgres-data
+    external: true
   redis-data:
+    name: ${ZAPYS_NAME:-zapys}-redis-data
+    external: true
 
 networks:
   internal: {}
-  # Created by the edge project (deploy/edge/compose.yaml).
-  edge:
-    name: zapys-${ENV}-edge
-    external: true
