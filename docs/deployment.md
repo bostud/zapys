@@ -83,7 +83,7 @@ TLS налаштовувати не треба. Traefik отримує серт�
 ## Налаштування GitHub
 
 1. Створити гілку `develop` з `main`.
-2. Секрети й змінні репозиторію **не потрібні**. Доступ до сервера і `.env` workflow читає з Infisical через OIDC (`bostud/deploys` docs/infisical.md). zapys публічний, а публічний репозиторій не може викликати workflows приватного. Тому `bostud/deploys` має бути публічним (або zapys приватним, і тоді в `bostud/deploys` увімкнено Settings → Actions → Access). Claims токена і налаштування identity для zapys описано в `bostud/deploys` docs/rollout.md §1.2.1.
+2. Секрети й змінні репозиторію **не потрібні**. Доступ до сервера і `.env` workflow читає з Infisical через OIDC (`bostud/deploys` docs/infisical.md). zapys публічний, а публічний репозиторій не може викликати workflows приватного. Тому `bostud/deploys` публічний. Claims токена і налаштування identity для zapys описано в `bostud/deploys` docs/rollout.md §1.2.1.
 3. Environments → `production` → Deployment branches: лише `develop` і `main`.
 4. **Settings → Rules (branch protection)** для `develop` і `main`:
    - заборонити прямий push, зміни лише через pull request;
