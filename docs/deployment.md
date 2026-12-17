@@ -83,12 +83,13 @@ TLS налаштовувати не треба. Traefik отримує серт�
 ## Налаштування GitHub
 
 1. Створити гілку `develop` з `main`.
-2. Секрети й змінні репозиторію **не потрібні**. Доступ до сервера і `.env` workflow читає з Infisical через OIDC (`bostud/deploys` docs/infisical.md). Репозиторій `bostud/deploys` має дозволяти виклик своїх workflows (Settings → Actions → Access).
-3. **Settings → Rules (branch protection)** для `develop` і `main`:
+2. Секрети й змінні репозиторію **не потрібні**. Доступ до сервера і `.env` workflow читає з Infisical через OIDC (`bostud/deploys` docs/infisical.md). zapys публічний, а публічний репозиторій не може викликати workflows приватного. Тому `bostud/deploys` має бути публічним (або zapys приватним, і тоді в `bostud/deploys` увімкнено Settings → Actions → Access). Claims токена і налаштування identity для zapys описано в `bostud/deploys` docs/rollout.md §1.2.1.
+3. Environments → `production` → Deployment branches: лише `develop` і `main`.
+4. **Settings → Rules (branch protection)** для `develop` і `main`:
    - заборонити прямий push, зміни лише через pull request;
    - обов'язкові перевірки з `ci`: `api (lint, unit, integration, archtest)`, `web (lint, typecheck, unit, build)`, `images (build only)` (обидва варіанти matrix), `deploy (lint, script test)`, `e2e (go-api-tester + Playwright)`.
 
-Обмеження «лише `develop` і `main`» перевіряє job `guard` у `deploy-manual`.
+Обмеження «лише `develop` і `main`» перевіряє job `guard` у `deploy-manual`, а environment `production` повторює його на рівні GitHub.
 
 ## Розгортання
 
