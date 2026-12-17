@@ -37,6 +37,8 @@ flowchart LR
 
 ## Одноразове налаштування
 
+Покроково від порожнього Infisical до першого релізу, разом із VPS і `bostud/deploys`: [first-deploy.md](first-deploy.md). Нижче короткий перелік.
+
 1. Сервер підготовлено за `bostud/deploys` [docs/server-setup.md](https://github.com/bostud/deploys/blob/main/docs/server-setup.md): Docker, користувач `deploy`, мережа `proxy`, Traefik.
 2. DNS: A-запис (і AAAA, якщо є IPv6) домену застосунку, що вказує на VPS.
 3. Каталог застосунку:
