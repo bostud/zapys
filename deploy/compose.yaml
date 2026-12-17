@@ -1,10 +1,14 @@
-# One environment (staging or production) on the VPS: /opt/zapys/<env>/compose.yaml.
-# Copied by .github/workflows/deploy.yml and run with:
+# The single environment on the VPS: /opt/apps/zapys/compose.yaml.
+# Copied by .github/workflows/deploy.yml and run by deploy/remote/deploy.sh as:
 #   docker compose --env-file .env --env-file .deploy.env <cmd>
-# .env        app settings and secrets, managed by hand on the server (see .env.example)
-# .deploy.env ENV, IMAGE_REGISTRY and IMAGE_TAG, written by CI on every deploy
-# Isolation (container-runtime spec): own project name, volumes and internal network.
-name: zapys-${ENV:?ENV must be staging or production}
+# .env        app settings and secrets, rendered from Infisical (zapys, prod) on every deploy
+# .deploy.env IMAGE_REGISTRY and IMAGE_TAG of the running release, written by deploy.sh
+# Isolation from other services on the VPS (container-runtime spec): own project
+# and internal network, no ports on the host. The shared Traefik (bostud/deploys)
+# reaches api and web over the "proxy" network and routes by their labels.
+# ZAPYS_NAME and PROXY_NETWORK are unset on the server; tests override them to
+# stay away from real data and the real proxy network.
+name: ${ZAPYS_NAME:-zapys}
 
 x-api: &api
   image: ${IMAGE_REGISTRY:?}/zapys-api:${IMAGE_TAG:?}
@@ -63,34 +67,50 @@ services:
   api:
     <<: *api
     command: ["serve"]
-    networks:
-      internal: {}
-      edge:
-        aliases: ["${ENV}-api"]
+    networks: [internal, proxy]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-proxy}
+      # Longer rule than zapys-web, so it wins for /api/ on the same host.
+      traefik.http.routers.zapys-api.rule: Host(`${APP_DOMAIN:?}`) && PathPrefix(`/api/`)
+      traefik.http.routers.zapys-api.tls: "true"
+      traefik.http.routers.zapys-api.middlewares: zapys-api-body-limit
+      traefik.http.middlewares.zapys-api-body-limit.buffering.maxRequestBodyBytes: "10485760"
+      traefik.http.services.zapys-api.loadbalancer.server.port: "8000"
     mem_limit: 256m
     restart: unless-stopped
 
   web:
     image: ${IMAGE_REGISTRY:?}/zapys-web:${IMAGE_TAG:?}
     environment:
-      WEB_ENVIRONMENT: ${ENV}
-    networks:
-      edge:
-        aliases: ["${ENV}-web"]
+      WEB_ENVIRONMENT: production
+    networks: [internal, proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-proxy}
+      traefik.http.routers.zapys-web.rule: Host(`${APP_DOMAIN:?}`)
+      traefik.http.routers.zapys-web.tls: "true"
+      traefik.http.services.zapys-web.loadbalancer.server.port: "8080"
     mem_limit: 64m
     restart: unless-stopped
     logging: *logging
 
+# Fixed names, independent of the project name, and external: `docker compose
+# down -v` never deletes them. deploy.sh creates them (idempotent) on every deploy.
 volumes:
   postgres-data:
+    name: ${ZAPYS_NAME:-zapys}-postgres-data
+    external: true
   redis-data:
+    name: ${ZAPYS_NAME:-zapys}-redis-data
+    external: true
 
 networks:
   internal: {}
-  # Created by the edge project (deploy/edge/compose.yaml).
-  edge:
-    name: zapys-${ENV}-edge
+  # Created once per server by bostud/deploys server/bootstrap.sh.
+  proxy:
+    name: ${PROXY_NETWORK:-proxy}
     external: true

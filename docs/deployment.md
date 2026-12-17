@@ -1,138 +1,193 @@
 # Розгортання
 
-Staging і production працюють на одному VPS як окремі compose-проєкти за спільним edge-проксі (Caddy, автоматичний TLS). Образи збирає GitHub Actions і публікує в GHCR з тегом SHA коміту, а розгортає через SSH.
+Застосунок працює на одному DigitalOcean VPS як compose-проєкт `zapys` поруч з іншими застосунками. Спільна інфраструктура сервера описана в репозиторії [`bostud/deploys`](https://github.com/bostud/deploys):
+- **Traefik** тримає 80/443, сам отримує сертифікати Let's Encrypt і маршрутизує запити за Docker labels з `deploy/compose.yaml`;
+- **Infisical** зберігає доступ до сервера (`vps-infra:/deploy`) і `.env` застосунку (`zapys:prod`);
+- **reusable workflows** `build-push.yml@v1` і `deploy.yml@v1`.
+
+Розгортання запускається лише вручну з гілки `develop` або `main`: GitHub Actions перевіряє коміт, публікує образи в GHCR з тегом SHA коміту, рендерить `.env` з Infisical і через SSH запускає на сервері `deploy.sh`. Перед міграціями `deploy.sh` робить дамп бази.
 
 ```mermaid
 flowchart LR
-    GH[GitHub Actions] -->|push образів :sha| GHCR[(ghcr.io)]
-    GH -->|ssh: pull, migrate, up| VPS
+    OP[Оператор] -->|Run workflow: develop або main| GH[GitHub Actions]
+    GH -->|OIDC| INF[(Infisical)]
+    GH -->|push образів :sha| GHCR[(ghcr.io)]
+    GH -->|ssh: deploy.sh registry sha| VPS
     subgraph VPS
-      C[Caddy edge<br>/opt/zapys/edge] --> SA[staging: api, web]
-      C --> PA[production: api, web]
-      SA --> SDB[(staging: postgres, redis)]
-      PA --> PDB[(production: postgres, redis)]
+      T[traefik :443] -->|Host && /api/| A[api]
+      T -->|Host| W[web]
+      A --> P[(postgres<br>zapys-postgres-data)]
+      A --> R[(redis<br>zapys-redis-data)]
+      T --> O[інші застосунки]
     end
-    U[Користувач] -->|HTTPS| C
+    U[Користувач] -->|HTTPS| T
 ```
 
 | Шлях на сервері | Що містить | Хто змінює |
 |---|---|---|
-| `/opt/zapys/edge/` | `compose.yaml`, `Caddyfile` з `deploy/edge/`, `.env` | вручну |
-| `/opt/zapys/<env>/.env` | налаштування й секрети оточення | вручну |
-| `/opt/zapys/<env>/compose.yaml` | копія `deploy/compose.yaml` | CI при кожному розгортанні |
-| `/opt/zapys/<env>/.deploy.env` | `ENV`, `IMAGE_REGISTRY`, `IMAGE_TAG` | CI при кожному розгортанні |
+| `/opt/apps/zapys/.env` | налаштування й секрети застосунку з Infisical `zapys:prod` | CI при кожному розгортанні (попередній → `.env.prev`) |
+| `/opt/apps/zapys/compose.yaml` | копія `deploy/compose.yaml` | CI при кожному розгортанні |
+| `/opt/apps/zapys/deploy.sh` | копія `deploy/remote/deploy.sh` | CI при кожному розгортанні |
+| `/opt/apps/zapys/.deploy.env` | `IMAGE_REGISTRY`, `IMAGE_TAG` версії, що працює | `deploy.sh` після успіху |
+| `/opt/apps/zapys/backups/` | дампи бази `zapys-<UTC>-<sha12>.dump` | `deploy.sh` |
 
-## Одноразове налаштування VPS
+Томи `zapys-postgres-data` і `zapys-redis-data` створені як зовнішні (`external`), тож `docker compose down -v` їх не видаляє. Не видаляйте їх вручну.
 
-1. Встановити Docker Engine з Compose v2. Відкрити у firewall лише порти 22, 80, 443 (TCP) і 443 (UDP).
-2. Створити користувача для деплою з доступом до Docker:
+`api` і `web` не публікують портів на хост. Traefik досягає їх через спільну мережу `proxy`, а `postgres` і `redis` до неї не підключені.
+
+## Одноразове налаштування
+
+Покроково від порожнього Infisical до першого релізу, разом із VPS і `bostud/deploys`: [first-deploy.md](first-deploy.md). Нижче короткий перелік.
+
+1. Сервер підготовлено за `bostud/deploys` [docs/server-setup.md](https://github.com/bostud/deploys/blob/main/docs/server-setup.md): Docker, користувач `deploy`, мережа `proxy`, Traefik.
+2. DNS: A-запис (і AAAA, якщо є IPv6) домену застосунку, що вказує на VPS.
+3. Каталог застосунку:
    ```bash
-   sudo useradd -m -s /bin/bash deploy && sudo usermod -aG docker deploy
-   sudo install -d -o deploy -g deploy /opt/zapys/edge /opt/zapys/staging /opt/zapys/production
+   sudo install -d -o deploy -g deploy /opt/apps/zapys
    ```
-3. Згенерувати SSH-ключ лише для CI (`ssh-keygen -t ed25519 -f zapys-deploy -N ""`), додати `zapys-deploy.pub` у `~deploy/.ssh/authorized_keys`. Приватний ключ потрапить лише в секрети GitHub.
-4. Дати серверу доступ до приватних образів: створити GitHub token (classic) лише з `read:packages` і виконати від імені `deploy`:
-   ```bash
-   echo <token> | docker login ghcr.io -u <github-user> --password-stdin
-   ```
-5. DNS: A/AAAA-записи для production- і staging-доменів, що вказують на VPS.
-6. Edge-проксі (від імені `deploy`). Він створює мережі `zapys-staging-edge` і `zapys-production-edge`, тож запускається першим:
-   ```bash
-   cd /opt/zapys/edge
-   # скопіювати сюди deploy/edge/compose.yaml і deploy/edge/Caddyfile з репозиторію
-   cat > .env <<'EOF'
-   ACME_EMAIL=you@example.com
-   STAGING_DOMAIN=staging.example.com
-   PRODUCTION_DOMAIN=example.com
-   EOF
-   docker compose up -d
-   ```
-7. Створити OAuth client для входу через Google (див. [Вхід через Google](#вхід-через-google)).
-8. Для кожного оточення створити `/opt/zapys/<env>/.env` за зразком `.env.example`:
-   - паролі генеруються як `openssl rand -hex 32`, бо вони вставляються в URL підключення і мають бути URL-безпечними;
+4. Infisical, проєкт `zapys` (slug `zapys`), середовище `prod`, за зразком серверної частини `.env.example`:
+   - `APP_DOMAIN`: домен без схеми, наприклад `zapys.example.com`;
+   - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_PASSWORD`. Паролі генеруються як `openssl rand -hex 32`, бо вони вставляються в URL підключення і мають бути URL-безпечними;
    - `API_LOG_LEVEL=info`;
-   - вхід: `API_PUBLIC_URL=https://<домен оточення>`, `API_OIDC_ISSUER_URL=https://accounts.google.com`, `API_OIDC_CLIENT_ID` і `API_OIDC_CLIENT_SECRET` з OAuth client; `API_OIDC_BACKCHANNEL_URL` не задавати;
-   - `API_SESSION_TTL` за потреби (типово `720h`);
-   - `WEB_ENVIRONMENT` не потрібна, бо її задає `ENV` з `.deploy.env`;
-   - `chmod 600 .env`.
+   - вхід: `API_PUBLIC_URL=https://<домен>`, `API_OIDC_ISSUER_URL=https://accounts.google.com`, `API_OIDC_CLIENT_ID` і `API_OIDC_CLIENT_SECRET` з OAuth client (див. [Вхід через Google](#вхід-через-google)). `API_OIDC_BACKCHANNEL_URL` не задавати;
+   - за потреби: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово 3);
+   - `ZAPYS_NAME`, `PROXY_NETWORK` і `WEB_ENVIRONMENT` не задавати;
+   - Access Control → machine identity `github-actions` з роллю Viewer ([docs/infisical.md](https://github.com/bostud/deploys/blob/main/docs/infisical.md)).
 
-   Якщо обов'язкової змінної немає, API не стартує, і розгортання стає червоним на кроці перевірки готовності.
+   Якщо обов'язкової змінної немає, API не стартує, і розгортання стає червоним на очікуванні healthcheck.
+
+   Зміна `POSTGRES_PASSWORD` чи `REDIS_PASSWORD` в Infisical не змінює пароль уже створеної бази. Порядок ротації описано в `bostud/deploys` docs/infisical.md.
+
+TLS налаштовувати не треба. Traefik отримує сертифікат для `APP_DOMAIN` під час першого запиту після розгортання.
 
 ## Вхід через Google
 
 Портал входить через OpenID Connect. Локально й у CI замість Google працює mock-провайдер (сервіс `oidc` у `compose.yaml`), а на VPS використовується Google.
 
 1. **Google Cloud Console → APIs & Services → OAuth consent screen.** Тип *External*, назва застосунку, email підтримки, scopes `openid`, `email`, `profile` (нечутливі, перевірка Google не потрібна). Поки застосунок у статусі *Testing*, увійти можуть лише додані тестові користувачі. Для відкритої реєстрації переведіть його в *In production*.
-2. **Credentials → Create credentials → OAuth client ID**, тип *Web application*. Можна мати один client на обидва оточення або окремі (рекомендовано: секрет staging тоді не відкриває production).
+2. **Credentials → Create credentials → OAuth client ID**, тип *Web application*.
    - *Authorized JavaScript origins* не потрібні, бо вхід іде через редирект сервера.
-   - *Authorized redirect URIs*: по одному на кожен домен, рівно `<API_PUBLIC_URL>/api/auth/google/callback`, наприклад `https://staging.example.com/api/auth/google/callback` і `https://example.com/api/auth/google/callback`.
-3. Client ID і client secret записати в `.env` відповідного оточення (`API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET`, крок 8 вище). Секрет зберігається лише на сервері, у GitHub він не потрібен.
+   - *Authorized redirect URIs*: рівно `<API_PUBLIC_URL>/api/auth/google/callback`, наприклад `https://zapys.example.com/api/auth/google/callback`.
+3. Client ID і client secret записати в Infisical `zapys:prod` (`API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET`). Секрет зберігається лише в Infisical і в `.env` на сервері, у GitHub він не потрібен.
 
-| Змінна | Staging / production |
+| Змінна | На VPS |
 |---|---|
-| `API_PUBLIC_URL` | `https://<домен оточення>`, без шляху й кінцевого `/`. Має збігатися з `APP_DOMAIN`. З `https` cookie сесії отримує `Secure` |
+| `API_PUBLIC_URL` | `https://<домен>`, без шляху й кінцевого `/`. Має збігатися з `APP_DOMAIN`. З `https` cookie сесії отримує `Secure` |
 | `API_OIDC_ISSUER_URL` | `https://accounts.google.com` |
 | `API_OIDC_BACKCHANNEL_URL` | не задається |
 | `API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET` | з OAuth client (секрет) |
 | `API_SESSION_TTL` | тривалість сесії без активності, типово `720h` |
 
-Сесії зберігаються в Redis оточення під ключами `identity:session:*`. Щоб примусово розлогінити всіх, видаліть ці ключі (`redis-cli --scan --pattern 'identity:session:*'` + `del`). Зміна client secret діючих сесій не анулює.
+Сесії зберігаються в Redis під ключами `identity:session:*` і переживають розгортання. Щоб примусово розлогінити всіх, видаліть ці ключі (`redis-cli --scan --pattern 'identity:session:*'` + `del`). Зміна client secret діючих сесій не анулює.
 
 Якщо після розгортання вхід завершується `/sign-in?error=failed`, перевірте в `docker compose logs api`, чи redirect URI у Google точно збігається з `API_PUBLIC_URL` + `/api/auth/google/callback`.
 
 ## Налаштування GitHub
 
-1. Створити гілку `dev` з `main`.
-2. **Settings → Environments.** Створити `staging` і `production`. Для кожного:
-   - Secrets: `SSH_HOST`, `SSH_USER` (`deploy`), `SSH_PRIVATE_KEY` (вміст `zapys-deploy`), `SSH_KNOWN_HOSTS` (вивід `ssh-keyscan -t ed25519 <host>`);
-   - Variables: `APP_DOMAIN` (домен цього оточення);
-   - для `production` за бажанням: *Required reviewers* (ручне підтвердження релізу) і *Deployment branches*: лише `main`.
-3. **Settings → Rules (branch protection)** для `dev` і `main`:
+1. Створити гілку `develop` з `main`.
+2. Секрети й змінні репозиторію **не потрібні**. Доступ до сервера і `.env` workflow читає з Infisical через OIDC (`bostud/deploys` docs/infisical.md). zapys публічний, а публічний репозиторій не може викликати workflows приватного. Тому `bostud/deploys` публічний. Claims токена і налаштування identity для zapys описано в `bostud/deploys` docs/rollout.md §1.2.1.
+3. Environments → `production` → Deployment branches: лише `develop` і `main`.
+4. **Settings → Rules (branch protection)** для `develop` і `main`:
    - заборонити прямий push, зміни лише через pull request;
-   - обов'язкові перевірки з `ci`: `api (lint, unit, integration, archtest)`, `web (lint, typecheck, unit, build)`, `images (build only)` (обидва варіанти matrix), `e2e (go-api-tester + Playwright)`.
+   - обов'язкові перевірки з `ci`: `api (lint, unit, integration, archtest)`, `web (lint, typecheck, unit, build)`, `images (build only)` (обидва варіанти matrix), `deploy (lint, script test)`, `e2e (go-api-tester + Playwright)`.
 
-## Реліз
+Обмеження «лише `develop` і `main`» перевіряє job `guard` у `deploy-manual`, а environment `production` повторює його на рівні GitHub.
+
+## Розгортання
 
 ```mermaid
 sequenceDiagram
-    participant D as Розробник
+    participant O as Оператор
     participant GH as GitHub Actions
-    participant S as staging
-    participant P as production
-    D->>GH: PR feature/* → dev (ci)
-    D->>GH: merge у dev
-    GH->>S: pipeline: ci → publish :sha → deploy staging
-    D->>GH: PR dev → main (ci)
-    D->>GH: merge у main
-    GH->>P: pipeline: ci → publish :sha → deploy production
+    participant S as VPS
+    O->>GH: Actions → deploy-manual → Run workflow (develop або main)
+    GH->>GH: guard: гілка develop або main
+    GH->>GH: ci: усі перевірки
+    GH->>GH: publish :sha (якщо образів ще немає)
+    GH->>GH: Infisical (OIDC): доступ до сервера, .env
+    GH->>S: compose.yaml, deploy.sh, .env
+    GH->>S: ssh: deploy.sh ghcr.io/<owner> <sha>
+    S->>S: pull → дамп бази → migrate → up --wait
+    GH->>S: https://<домен>/api/readyz, HTTP smoke
 ```
 
-Кроки `deploy.yml` для кожного оточення:
+**Actions → deploy-manual → Run workflow**, у полі *Use workflow from* вибрати `develop` або `main`. Розгортається останній коміт вибраної гілки. Злиття pull request нічого не розгортає.
 
-1. Скопіювати `deploy/compose.yaml` на сервер і записати `.deploy.env` з SHA релізу.
-2. `docker compose pull`: завантажити образи `zapys-api:<sha>` і `zapys-web:<sha>`.
-3. `docker compose --profile migrate run --rm migrate`. Якщо міграція впала, розгортання зупиняється, а стара версія продовжує працювати.
-4. `docker compose up -d --wait`: замінити контейнери й дочекатися healthcheck.
-5. Перевірити `https://<APP_DOMAIN>/api/readyz`: має бути 200 протягом 60 с, інакше розгортання позначається невдалим.
-6. Запустити HTTP smoke-тести `make test-e2e-http` (go-api-tester) проти домену оточення.
+Кроки:
 
-Розгортання одного оточення виконуються послідовно (`concurrency: deploy-<env>`), тож при двох злиттях поспіль останньою працюватиме версія з пізнішого коміту.
+1. `guard`: запуск з іншої гілки завершується помилкою до збирання й до звернення до сервера.
+2. `ci`: ті самі перевірки, що й на pull request.
+3. `publish` (`bostud/deploys` `build-push.yml@v1`): образи `zapys-api:<sha>` і `zapys-web:<sha>` збираються й публікуються в GHCR. Якщо вони вже є (повторний запуск того самого коміту), збирання пропускається.
+4. `deploy` (`bostud/deploys` `deploy.yml@v1`):
+   - читає з Infisical доступ до сервера; якщо бракує `VPS_SSH_*`, помилка називає відсутні;
+   - рендерить `.env` з `zapys:prod`;
+   - копіює `compose.yaml`, `deploy.sh` і `.env` у `/opt/apps/zapys` (попередній `.env` → `.env.prev`);
+   - запускає `deploy.sh`:
+   1. завантажує образи (помилка реєстру нічого не змінює);
+   2. запускає `postgres` і `redis`, якщо вони ще не працюють;
+   3. робить дамп бази в `backups/` (див. [Резервні копії](#резервні-копії)). Якщо дамп не вдався, розгортання зупиняється, а стара версія працює далі;
+   4. застосовує міграції. Якщо міграція впала, розгортання зупиняється, а стара версія працює далі;
+   5. замінює `api` і `web` і чекає на healthcheck. Traefik переключається на нові контейнери за labels, під час заміни кілька секунд можливі `502`/`404`;
+   6. записує нову версію в `.deploy.env` і видаляє старі образи zapys, лишаючи три найновіші.
+5. Перевіряє `https://<APP_DOMAIN>/api/readyz`: протягом 60 с має бути `200`.
+6. `smoke`: HTTP smoke-тести `make test-e2e-http` (go-api-tester) проти домену.
+
+Розгортання й відкати виконуються по черзі (`concurrency: deploy-zapys`): другий запуск чекає на перший, а не скасовує його.
 
 ## Відкат
 
-1. Знайти SHA попереднього успішного розгортання: **Actions → pipeline** або **Deployments** оточення.
-2. **Actions → rollback → Run workflow**: вказати `environment` і повний `sha`.
-3. Workflow перевірить, що обидва образи з цим тегом є в GHCR, і виконає ті самі кроки розгортання без збирання.
+1. Знайти SHA попередньої робочої версії: **Actions → deploy-manual** (успішні запуски) або назви дампів у `/opt/apps/zapys/backups`.
+2. **Actions → rollback → Run workflow**: вказати повний `sha`.
+3. Workflow перевіряє, що обидва образи з цим тегом є в GHCR (якщо ні, помилка називає відсутній образ і сервер не змінюється), і виконує ті самі кроки `deploy.sh` без збирання, включно з дампом.
 
-Відкат не виконує down-міграцій. Він безпечний, бо міграції пишуться за схемою expand/contract ([apps/api/migrations/README.md](../apps/api/migrations/README.md)).
+Відкат не виконує down-міграцій. Він безпечний, бо міграції пишуться за схемою expand/contract ([apps/api/migrations/README.md](../apps/api/migrations/README.md)). Якщо треба повернути й дані, відновіть дамп.
+
+## Резервні копії
+
+Кожне розгортання й відкат перед міграціями робить дамп бази у форматі `pg_dump --format=custom` (стиснений) у `/opt/apps/zapys/backups/zapys-<UTC час>-<перші 12 символів SHA>.dump`. SHA в назві належить версії, що розгорталася. Дамп містить стан бази до її міграцій.
+
+- Зберігаються `BACKUP_KEEP` найновіших дампів (типово 3). Старіші видаляються лише після успішного нового дампу.
+- Дамп спершу пишеться у `.tmp` і перевіряється через `pg_restore --list`. Недописаний файл не з'являється серед дампів.
+- Дампи робляться лише перед розгортанням чи відкатом, за розкладом їх немає.
+- Дампи лежать на тому самому VPS: втрата сервера означає й втрату дампів. Для копії поза сервером можна ввімкнути DigitalOcean Droplet Backups.
+
+### Відновлення з дампу
+
+```bash
+cd /opt/apps/zapys
+dc='docker compose --env-file .env --env-file .deploy.env'
+ls -1 backups/                       # вибрати дамп
+$dc stop api web
+$dc exec -T postgres sh -c 'pg_restore --clean --if-exists -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backups/zapys-<UTC>-<sha12>.dump
+$dc start api web
+```
+
+`--clean --if-exists` замінює об'єкти з дампу, тож дані після моменту дампу втрачаються. Дамп відновлює й таблицю версій міграцій, тому стан бази відповідає версії до розгортання з SHA в назві дампу. Далі або відкотіть застосунок на попередню версію (**rollback**), або повторно запустіть **deploy-manual**, щоб міграції застосувалися знову. Ці самі команди виконує тест `test_backup_is_taken_before_migrations` у `deploy/test/deploy_test.sh`.
+
+## Перевірки розгортання
+
+- `make lint-deploy`: actionlint для workflow, shellcheck для скриптів, `docker compose config` для `deploy/compose.yaml` і перевірка labels Traefik (роутери, мережа `proxy`, жодних портів на хості, бази поза `proxy`).
+- `make test-deploy`: запускає `deploy.sh` на імітації сервера в Docker (локальний реєстр, тимчасовий каталог замість `/opt/apps/zapys`, Traefik у тестовій мережі `proxy`). Перевіряються:
+  - дамп перед міграціями і зупинка при невдалому дампі;
+  - ротація (типово 3, значення в одинарних лапках, як їх пише Infisical);
+  - збереження даних після повторного розгортання й `down -v`;
+  - відсутність портів на хості, недоторканність сусідніх контейнерів;
+  - маршрутизація Traefik `/api/` → api, решта → web, HTTP → HTTPS.
+
+  Потрібен лише Docker; запускати не від root.
+
+Обидві цілі виконує job `deploy (lint, script test)` у `ci`.
 
 ## Діагностика
 
 ```bash
-cd /opt/zapys/<env>
+cd /opt/apps/zapys
 dc='docker compose --env-file .env --env-file .deploy.env'
 $dc ps                      # стан і healthcheck сервісів
 $dc logs --tail=200 api     # JSON-логи API (request_id у кожному записі)
-$dc --profile migrate run --rm migrate   # повторно застосувати міграції
-cat .deploy.env             # яка версія розгорнута
+cat .deploy.env             # яка версія працює
+ls -lh backups/             # дампи бази
+$dc exec api /api healthcheck                # API напряму, в обхід Traefik
+docker compose -f /opt/traefik/compose.yaml logs --tail=100 traefik   # маршрути, сертифікати
 ```

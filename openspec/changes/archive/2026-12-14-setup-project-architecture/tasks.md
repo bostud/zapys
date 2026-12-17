@@ -63,6 +63,8 @@
 
 ## 10. CI (delivery-pipeline)
 
+> `ci.yml` реалізовано (jobs `api`, `web`, `images`, `e2e`, кеш Go/pnpm/GHA). Перевірки через тестові PR на GitHub не виконувалися на момент архівування; CI на PR перевіряється в `manual-deploy` (задача 2.3).
+
 - [ ] 10.1 Написати `.github/workflows/ci.yml` (`pull_request` + `workflow_call`) з jobs `api` (lint, unit, integration, archtest), `web` (lint, typecheck, vitest, build), `images` (build без push) і `e2e`. Перевірка: тестовий PR із навмисно поламаним тестом червоний, після виправлення зелений
 - [ ] 10.2 Перевірити блокування межами модулів: тестовий PR з крос-модульним імпортом падає на `archtest` з назвами обох модулів. Після перевірки PR закрити
 - [ ] 10.3 Закешувати Go-модулі, pnpm store і Docker-шари. Перевірка: повторний запуск CI на тому самому коміті помітно швидший (час записати в PR)
@@ -74,16 +76,16 @@
 - [x] 11.3 Написати `.github/workflows/deploy.yml` (`workflow_call`: scp compose, `IMAGE_TAG`, pull, migrate, `up -d --wait`, readyz до 60 с, `concurrency: deploy-<env>` без скасування). Перевірка: `actionlint` проходить
 - [x] 11.4 Написати `.github/workflows/pipeline.yml` (push у `dev`/`main` → `ci.yml` → publish у GHCR з тегом SHA → `deploy.yml` з `staging` або `production`). Перевірка: `actionlint` проходить
 - [x] 11.5 Написати `.github/workflows/rollback.yml` (`workflow_dispatch`: `environment`, `sha` → `deploy.yml` без збирання). Перевірка: `actionlint` проходить
-- [ ] 11.6 Описати в `docs/deployment.md` одноразове налаштування VPS, GitHub Environments і секретів, процедуру відкату. Перевірка: інструкцію пройдено на чистому VPS у групі 12
+- [x] ~~11.6 Описати в `docs/deployment.md` одноразове налаштування VPS, GitHub Environments і секретів, процедуру відкату. Перевірка: інструкцію пройдено на чистому VPS у групі 12~~ Замінено зміною `manual-deploy` (одне оточення, ручне розгортання, nginx замість Caddy).
 
 ## 12. Інфраструктура та інтеграційна перевірка
 
-- [ ] 12.1 Підготувати VPS за `docs/deployment.md` (Docker, deploy-користувач, `docker login ghcr.io`, `/opt/zapys/{staging,production}/.env`, edge Caddy, DNS). Перевірка: `https://<staging-domain>` віддає TLS-сертифікат Caddy
-- [ ] 12.2 Створити GitHub Environments `staging` і `production` із секретами, гілку `dev` з `main`, захист `dev` і `main` (обов'язковий `ci`, без прямого push). Перевірка: прямий push у `main` відхилено
-- [ ] 12.3 Злити цю зміну в `dev`. Перевірка: `pipeline.yml` розгорнув staging, `https://<staging-domain>/api/readyz` повертає 200, PWA встановлюється з телефона
-- [ ] 12.4 Створити PR `dev` → `main` і злити його. Перевірка: production розгорнуто, readyz повертає 200, дані й версія staging не змінилися
-- [ ] 12.5 Пробний відкат: `rollback.yml` на staging з попереднім SHA. Перевірка: staging працює на вказаній версії, readyz повертає 200
-- [ ] 12.6 Пробне невдале розгортання: на staging тимчасово прибрати обов'язкову змінну з `.env` і запустити розгортання. Перевірка: workflow червоний, після повернення змінної наступний запуск зелений
+- [x] ~~12.1 Підготувати VPS за `docs/deployment.md` (Docker, deploy-користувач, `docker login ghcr.io`, `/opt/zapys/{staging,production}/.env`, edge Caddy, DNS). Перевірка: `https://<staging-domain>` віддає TLS-сертифікат Caddy~~ Замінено зміною `manual-deploy` (одне оточення, ручне розгортання, nginx замість Caddy).
+- [x] ~~12.2 Створити GitHub Environments `staging` і `production` із секретами, гілку `dev` з `main`, захист `dev` і `main` (обов'язковий `ci`, без прямого push). Перевірка: прямий push у `main` відхилено~~ Замінено зміною `manual-deploy` (одне оточення, ручне розгортання, nginx замість Caddy).
+- [x] ~~12.3 Злити цю зміну в `dev`. Перевірка: `pipeline.yml` розгорнув staging, `https://<staging-domain>/api/readyz` повертає 200, PWA встановлюється з телефона~~ Замінено зміною `manual-deploy` (одне оточення, ручне розгортання, nginx замість Caddy).
+- [x] ~~12.4 Створити PR `dev` → `main` і злити його. Перевірка: production розгорнуто, readyz повертає 200, дані й версія staging не змінилися~~ Замінено зміною `manual-deploy` (одне оточення, ручне розгортання, nginx замість Caddy).
+- [x] ~~12.5 Пробний відкат: `rollback.yml` на staging з попереднім SHA. Перевірка: staging працює на вказаній версії, readyz повертає 200~~ Замінено зміною `manual-deploy` (одне оточення, ручне розгортання, nginx замість Caddy).
+- [x] ~~12.6 Пробне невдале розгортання: на staging тимчасово прибрати обов'язкову змінну з `.env` і запустити розгортання. Перевірка: workflow червоний, після повернення змінної наступний запуск зелений~~ Замінено зміною `manual-deploy` (одне оточення, ручне розгортання, nginx замість Caddy).
 
 ## Workflow follow-up
 

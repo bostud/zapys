@@ -1,10 +1,10 @@
-# Quality gate (delivery-pipeline spec): runs on every PR into dev/main and is
-# reused by pipeline.yml before anything is published or deployed.
+# Quality gate (delivery-pipeline spec): runs on every PR into develop/main and is
+# reused by deploy-manual.yml before anything is published or deployed.
 name: ci
 
 on:
   pull_request:
-    branches: [dev, main]
+    branches: [develop, main]
   workflow_call:
 
 permissions:
@@ -68,6 +68,16 @@ jobs:
           push: false
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  # Workflows, deploy scripts and deploy compose file (Traefik labels); then the
+  # server deploy script against a simulated server (deploy/test).
+  deploy:
+    name: deploy (lint, script test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make lint-deploy
+      - run: make test-deploy
 
   e2e:
     name: e2e (go-api-tester + Playwright)

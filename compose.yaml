@@ -1,5 +1,5 @@
 # Local full stack: `make up` (needs .env, copied from .env.example).
-# Topology matches staging/production: edge (Caddy) → /api/* → api, the rest → web.
+# Topology matches the VPS: an edge proxy (Caddy here, Traefik on the server) routes /api/* → api, the rest → web.
 name: zapys-local
 
 x-api-env: &api-env

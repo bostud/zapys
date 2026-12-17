@@ -1,0 +1,49 @@
+# Manual deploy (delivery-pipeline spec): Actions → deploy-manual → Run workflow,
+# "Use workflow from" = develop or main. Deploys the latest commit of that branch:
+#   guard (develop|main only) → CI → publish images :sha (skipped if present) → deploy
+# Publishing and deploying use the shared workflows of bostud/deploys; server
+# access and .env come from Infisical, so this repository holds no secrets.
+# Merging a pull request deploys nothing.
+name: deploy-manual
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: guard (develop or main)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: deploy/ci/allowed-ref.sh "$GITHUB_REF"
+
+  ci:
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [guard, ci]
+    uses: bostud/deploys/.github/workflows/build-push.yml@v1
+    permissions:
+      contents: read
+      packages: write
+    with:
+      images: |
+        [{"name": "zapys-api", "context": "apps/api"},
+         {"name": "zapys-web", "context": "apps/web"}]
+      tags: ${{ github.sha }}
+      # A re-run of the same commit reuses the published images.
+      skip-if-exists: true
+
+  deploy:
+    needs: [guard, publish]
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      image_tag: ${{ github.sha }}
+      image_registry: ${{ needs.publish.outputs.registry }}

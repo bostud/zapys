@@ -14,7 +14,12 @@ GO_API_TESTER := github.com/bostud/go-api-tester@27fa01d467344becf081624270f2065
 # Target of the e2e suites; override for staging/production checks.
 E2E_APP_URL ?= http://localhost:8080
 
-.PHONY: help doctor check-go dev up down test test-api test-web test-e2e test-e2e-http test-e2e-browser lint lint-api lint-web migrate
+# Deployment checks (deploy/test): pinned tool images, only Docker is required.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+SHELLCHECK_IMAGE := koalaman/shellcheck:v0.12.0
+TRAEFIK_IMAGE := traefik:v3.8.2
+
+.PHONY: help doctor check-go dev up down test test-api test-web test-e2e test-e2e-http test-e2e-browser lint lint-api lint-web lint-deploy test-deploy migrate
 
 help: ## Show available targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-17s\033[0m %s\n", $$1, $$2}'
@@ -70,6 +75,12 @@ lint-api:
 
 lint-web:
 	cd $(WEB_DIR) && pnpm lint && pnpm typecheck
+
+lint-deploy: ## Lint workflows, deploy scripts and the deploy compose file (Traefik labels)
+	ACTIONLINT_IMAGE=$(ACTIONLINT_IMAGE) SHELLCHECK_IMAGE=$(SHELLCHECK_IMAGE) deploy/test/lint.sh
+
+test-deploy: ## Run the server deploy script against a simulated server in Docker
+	TRAEFIK_IMAGE=$(TRAEFIK_IMAGE) deploy/test/deploy_test.sh
 
 migrate: .env check-go ## Apply DB migrations to the local database
 	@$(LOAD_ENV); cd $(API_DIR) && $(GO) run ./cmd/api migrate
