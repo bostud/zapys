@@ -1,4 +1,4 @@
-# Local edge: same routing as host nginx on the VPS (deploy/nginx/zapys.conf), plain HTTP.
+# Local edge: same routing as Traefik on the VPS (labels in deploy/compose.yaml), plain HTTP.
 :80 {
 	handle /api/* {
 		reverse_proxy api:8000

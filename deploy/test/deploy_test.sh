@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests of the server-side deploy (`make test-deploy`, container-runtime spec).
 #
-# Simulates the VPS in a temp directory laid out like /opt/zapys: a local
-# registry stands in for GHCR, the images are built from this checkout under two
+# Simulates the VPS in a temp directory laid out like /opt/apps/zapys, with
+# Traefik on a test proxy network in front of it: a local registry stands in
+# for GHCR, the images are built from this checkout under two
 # fake release SHAs. Release B carries one extra migration (deploy_test_marker),
 # so a test can tell whether migrations ran. Needs only Docker and curl.
 #
@@ -13,15 +14,18 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
-: "${NGINX_IMAGE:=nginx:stable-alpine}"
+: "${TRAEFIK_IMAGE:=traefik:v3.8.2}"
+: "${NEIGHBOUR_IMAGE:=nginx:stable-alpine}"
 NAME=zapys-deploytest                # compose project and volume prefix (never "zapys")
 REG_PORT="${REG_PORT:-5055}"
 REG="127.0.0.1:$REG_PORT/zapys"
 REG_CONTAINER="$NAME-registry"
 SHA_A="$(printf 'a%.0s' {1..40})"
 SHA_B="$(printf 'b%.0s' {1..40})"
-API_HOST_PORT=28000
-WEB_HOST_PORT=28080
+PROXY_NET="$NAME-proxy"              # stands in for the server's shared "proxy" network
+DOMAIN=zapys.test
+HTTP_PORT=28081                      # Traefik's :80 and :443 on spare ports
+HTTPS_PORT=28443
 
 work="$(mktemp -d)"
 srv="$work/opt-zapys"               # the simulated /opt/zapys
@@ -46,7 +50,18 @@ dc() {
 psql_q() { dc exec -T postgres psql -U zapys -d zapys -tAc "$1"; }
 redis_cmd() { dc exec -T redis redis-cli -a test --no-auth-warning "$@"; }
 
-readyz() { curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$API_HOST_PORT/api/readyz" || true; }
+# Requests reach the app the way they do on the server: through Traefik.
+https() { curl -sk --max-time 5 --resolve "$DOMAIN:$HTTPS_PORT:127.0.0.1" "$@"; }
+
+readyz() { # waits for Traefik to pick up a new container, like the deploy workflow does
+  local code
+  for _ in $(seq 1 20); do
+    code="$(https -o /dev/null -w '%{http_code}' "https://$DOMAIN:$HTTPS_PORT/api/readyz" || true)"
+    [ "$code" = 200 ] && break
+    sleep 0.5
+  done
+  echo "$code"
+}
 
 running_tag() { # image tag of the running api container
   docker inspect -f '{{.Config.Image}}' "$(dc ps -q api)" | sed 's/.*://'
@@ -76,10 +91,10 @@ new_server() {
   cp deploy/compose.yaml "$srv/compose.yaml"
   [ -f deploy/remote/deploy.sh ] && cp deploy/remote/deploy.sh "$srv/deploy.sh"
   {
-    grep -vE '^(ENV|IMAGE_REGISTRY|IMAGE_TAG|ZAPYS_NAME|API_HOST_PORT|WEB_HOST_PORT|BACKUP_KEEP)=' deploy/test/example.env
+    grep -vE '^(ENV|IMAGE_REGISTRY|IMAGE_TAG|ZAPYS_NAME|APP_DOMAIN|PROXY_NETWORK|BACKUP_KEEP)=' deploy/test/example.env
     echo "ZAPYS_NAME=$NAME"
-    echo "API_HOST_PORT=$API_HOST_PORT"
-    echo "WEB_HOST_PORT=$WEB_HOST_PORT"
+    echo "APP_DOMAIN=$DOMAIN"
+    echo "PROXY_NETWORK=$PROXY_NET"
   } > "$srv/.env"
 }
 
@@ -95,6 +110,7 @@ cleanup() {
   local rc=$?
   if [ -f "$srv/compose.yaml" ]; then dc --profile migrate down --remove-orphans -t 2 >/dev/null 2>&1 || true; fi
   remove_test_containers
+  docker network rm "$PROXY_NET" >/dev/null 2>&1 || true
   local volumes
   mapfile -t volumes < <(docker volume ls -q --filter "name=^$NAME")
   [ "${#volumes[@]}" -eq 0 ] || docker volume rm -f "${volumes[@]}" >/dev/null 2>&1 || true
@@ -136,6 +152,25 @@ SQL
   done
 }
 
+# The server's shared Traefik (bostud/deploys server/traefik): same image and
+# routing flags, spare ports, no ACME, so certificates fall back to Traefik's
+# self-signed default.
+start_traefik() {
+  echo "== traefik on 127.0.0.1:$HTTP_PORT/$HTTPS_PORT, network $PROXY_NET"
+  docker network create "$PROXY_NET" >/dev/null
+  docker run -d --name "$NAME-traefik" --network "$PROXY_NET" \
+    -p "127.0.0.1:$HTTP_PORT:80" -p "127.0.0.1:$HTTPS_PORT:443" \
+    -v /var/run/docker.sock:/var/run/docker.sock:ro \
+    "$TRAEFIK_IMAGE" \
+    --entryPoints.web.address=:80 \
+    --entryPoints.web.http.redirections.entryPoint.to=websecure \
+    --entryPoints.web.http.redirections.entryPoint.scheme=https \
+    --entryPoints.web.http.redirections.entryPoint.permanent=true \
+    --entryPoints.websecure.address=:443 \
+    --providers.docker.exposedByDefault=false \
+    "--providers.docker.network=$PROXY_NET" >/dev/null
+}
+
 # ---------------------------------------------------------------------------
 # tests (container-runtime spec scenarios)
 # ---------------------------------------------------------------------------
@@ -148,18 +183,23 @@ test_registry_serves_both_releases() {
   done
 }
 
-test_app_ports_listen_on_localhost_only() {
+networks_of() { docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(dc ps -q "$1")"; }
+
+test_no_host_ports_and_databases_off_proxy() {
   compose_up "$SHA_A"
-  assert_eq "$(docker port "$(dc ps -q api)")" "8000/tcp -> 127.0.0.1:$API_HOST_PORT" "api port"
-  assert_eq "$(docker port "$(dc ps -q web)")" "8080/tcp -> 127.0.0.1:$WEB_HOST_PORT" "web port"
-  assert_eq "$(docker port "$(dc ps -q postgres)")" "" "postgres must not publish ports"
-  assert_eq "$(docker port "$(dc ps -q redis)")" "" "redis must not publish ports"
-  assert_eq "$(readyz)" "200" "readyz via 127.0.0.1"
+  for service in api web postgres redis; do
+    assert_eq "$(docker port "$(dc ps -q "$service")")" "" "$service must not publish ports"
+  done
+  assert_contains "$(networks_of api)" "$PROXY_NET" "api on the proxy network"
+  assert_contains "$(networks_of web)" "$PROXY_NET" "web on the proxy network"
+  [[ "$(networks_of postgres)" != *"$PROXY_NET"* ]] || die "postgres must not join the proxy network"
+  [[ "$(networks_of redis)" != *"$PROXY_NET"* ]] || die "redis must not join the proxy network"
+  assert_eq "$(readyz)" "200" "readyz via traefik"
 }
 
 test_neighbour_containers_are_not_restarted() {
   local neighbour="$NAME-neighbour"
-  docker run -d --name "$neighbour" "$NGINX_IMAGE" >/dev/null
+  docker run -d --name "$neighbour" "$NEIGHBOUR_IMAGE" >/dev/null
   local before; before="$(started_at "$neighbour")"
   compose_up "$SHA_A"
   compose_up "$SHA_B"
@@ -290,6 +330,21 @@ test_rotation_keeps_newest_backups() {
   [[ "${left[2]}" == *-aaaaaaaaaaaa.dump ]] || die "newest dump is not this deploy: ${left[2]}"
 }
 
+test_rotation_keeps_three_by_default() {
+  old_dumps
+  echo old > "$srv/backups/zapys-20191231T000000Z-000000000000.dump"
+  deploy "$SHA_A"
+  assert_eq "$(dumps | wc -l)" "3" "dumps kept without BACKUP_KEEP"
+}
+
+# Infisical renders .env as KEY='value'.
+test_rotation_reads_single_quoted_backup_keep() {
+  set_env BACKUP_KEEP "'2'"
+  old_dumps
+  deploy "$SHA_A"
+  assert_eq "$(dumps | wc -l)" "2" "dumps kept with BACKUP_KEEP='2'"
+}
+
 test_failed_dump_deletes_no_backups() {
   set_env BACKUP_KEEP 3
   deploy "$SHA_A"
@@ -303,37 +358,15 @@ test_failed_dump_deletes_no_backups() {
   assert_eq "$(running_tag)" "$SHA_A" "running api tag"
 }
 
-# Host nginx stand-in: the rendered template on the host network. Listen ports
-# move from 80/443 to free ones so a local nginx is not disturbed.
-start_nginx() {
-  # shellcheck source=deploy/test/nginx_fixture.sh
-  . "$root/deploy/test/nginx_fixture.sh"
-  nginx_fixture "$work/nginx" zapys.test "$API_HOST_PORT" "$WEB_HOST_PORT"
-  sed -i -e '/listen \[::\]/d' -e 's/listen 80;/listen 28081;/' -e 's/listen 443 /listen 28443 /' \
-    "$work/nginx/conf.d/zapys.conf"
-  docker run -d --name "$NAME-nginx" --network host \
-    -v "$work/nginx/conf.d/zapys.conf:/etc/nginx/conf.d/zapys.conf:ro" \
-    -v "$work/nginx/letsencrypt:/etc/letsencrypt:ro" \
-    --entrypoint nginx "$NGINX_IMAGE" -g 'daemon off;' >/dev/null
-  for _ in $(seq 1 20); do
-    curl -s -o /dev/null --max-time 1 http://127.0.0.1:28081/ && return 0
-    sleep 0.5
-  done
-  docker logs "$NAME-nginx" >&2
-  die "nginx did not start"
-}
-
-https() { curl -sk --max-time 5 --resolve zapys.test:28443:127.0.0.1 "$@"; }
-
-test_nginx_routes_api_and_web_and_redirects_http() {
+test_traefik_routes_api_and_web_and_redirects_http() {
   deploy "$SHA_A"
-  start_nginx
-  assert_eq "$(https -o /dev/null -w '%{http_code}' https://zapys.test:28443/api/healthz)" "200" "/api/healthz via nginx"
-  local page; page="$(https https://zapys.test:28443/calendar)"
+  assert_eq "$(readyz)" "200" "/api/readyz via traefik"
+  assert_eq "$(https -o /dev/null -w '%{http_code}' "https://$DOMAIN:$HTTPS_PORT/api/healthz")" "200" "/api/healthz is served by api"
+  local page; page="$(https "https://$DOMAIN:$HTTPS_PORT/calendar")"
   assert_contains "${page,,}" "<!doctype html" "/calendar is served by web"
   local redirect
-  redirect="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --resolve zapys.test:28081:127.0.0.1 http://zapys.test:28081/calendar?x=1)"
-  assert_eq "$redirect" "301 https://zapys.test/calendar?x=1" "http redirect"
+  redirect="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --resolve "$DOMAIN:$HTTP_PORT:127.0.0.1" "http://$DOMAIN:$HTTP_PORT/calendar?x=1")"
+  [[ "$redirect" =~ ^(301|308)\ https://zapys\.test/calendar\?x=1$ ]] || die "http redirect: $redirect"
 }
 
 # deploy/ci/allowed-ref.sh (delivery-pipeline: deploy only from develop or main).
@@ -350,23 +383,11 @@ test_allowed_ref_accepts_only_develop_and_main() {
   done
 }
 
-# deploy/ci/check-settings.sh (delivery-pipeline: missing secret named before any build).
-test_check_settings_names_missing_secrets() {
-  local check="$root/deploy/ci/check-settings.sh" out
-  local all=(VPS_SSH_HOST=h VPS_SSH_USER=u VPS_SSH_KEY=k APP_DOMAIN=zapys.example.com)
-  env -i PATH="$PATH" "${all[@]}" "$check" >/dev/null || die "complete settings must pass"
-  if out="$(env -i PATH="$PATH" VPS_SSH_HOST=h VPS_SSH_USER=u APP_DOMAIN=d "$check" 2>&1)"; then die "missing VPS_SSH_KEY must fail"; fi
-  assert_contains "$out" "VPS_SSH_KEY" "names the missing secret"
-  [[ "$out" != *VPS_SSH_HOST* ]] || die "names a secret that is set: $out"
-  if out="$(env -i PATH="$PATH" "$check" 2>&1)"; then die "no settings must fail"; fi
-  for name in VPS_SSH_HOST VPS_SSH_USER VPS_SSH_KEY APP_DOMAIN; do assert_contains "$out" "$name" "names $name"; done
-  env -i PATH="$PATH" "${all[@]}" VPS_SSH_KNOWN_HOSTS= "$check" >/dev/null || die "VPS_SSH_KNOWN_HOSTS is optional"
-}
-
 # ---------------------------------------------------------------------------
 # runner
 # ---------------------------------------------------------------------------
 setup_registry_and_images
+start_traefik
 
 mapfile -t tests < <(declare -F | awk '{print $3}' | grep '^test_' | grep -E "${TEST_FILTER:-.}")
 passed=0; failed=()

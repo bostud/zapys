@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Server-side deploy (container-runtime spec), run by .github/workflows/deploy.yml
-# over SSH as /opt/zapys/deploy.sh <registry> <sha>, next to compose.yaml and .env.
+# over SSH (bostud/deploys deploy.yml, remote-script) as
+#   /opt/apps/zapys/deploy.sh <registry> <sha>
+# next to compose.yaml and .env (rendered from Infisical by the same workflow).
 #
 #   1. write .deploy.env.next (the running release stays described by .deploy.env)
 #   2. create the data volumes (idempotent; external, so `down -v` cannot delete them)
@@ -25,14 +27,18 @@ cd "$dir"
 [ -f .env ] || { echo "$dir/.env is missing (see docs/deployment.md)" >&2; exit 1; }
 
 # Reads KEY from .env without sourcing it (values are compose syntax, not shell).
+# Infisical writes KEY='value'; a hand-written file may use KEY="value" or KEY=value.
 env_get() {
   local value
   value="$(sed -n "s/^$1=//p" .env | tail -n 1)"
-  value="${value%\"}"; value="${value#\"}"
+  case "$value" in
+    \'*\') value="${value:1:${#value}-2}" ;;
+    \"*\") value="${value:1:${#value}-2}" ;;
+  esac
   printf '%s' "${value:-$2}"
 }
 name="$(env_get ZAPYS_NAME zapys)"
-keep="$(env_get BACKUP_KEEP 14)"
+keep="$(env_get BACKUP_KEEP 3)"
 [[ "$keep" =~ ^[1-9][0-9]*$ ]] || { echo "BACKUP_KEEP must be a positive integer, got: $keep" >&2; exit 1; }
 
 step() { printf '==> %s\n' "$*"; }

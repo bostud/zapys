@@ -1,11 +1,13 @@
-# The single environment on the VPS: /opt/zapys/compose.yaml.
+# The single environment on the VPS: /opt/apps/zapys/compose.yaml.
 # Copied by .github/workflows/deploy.yml and run by deploy/remote/deploy.sh as:
 #   docker compose --env-file .env --env-file .deploy.env <cmd>
-# .env        app settings and secrets, managed by hand on the server (see .env.example)
+# .env        app settings and secrets, rendered from Infisical (zapys, prod) on every deploy
 # .deploy.env IMAGE_REGISTRY and IMAGE_TAG of the running release, written by deploy.sh
 # Isolation from other services on the VPS (container-runtime spec): own project
-# and internal network; api and web listen on 127.0.0.1 only, behind host nginx.
-# ZAPYS_NAME is unset on the server; tests override it to stay away from real data.
+# and internal network, no ports on the host. The shared Traefik (bostud/deploys)
+# reaches api and web over the "proxy" network and routes by their labels.
+# ZAPYS_NAME and PROXY_NETWORK are unset on the server; tests override them to
+# stay away from real data and the real proxy network.
 name: ${ZAPYS_NAME:-zapys}
 
 x-api: &api
@@ -65,11 +67,19 @@ services:
   api:
     <<: *api
     command: ["serve"]
-    ports: ["127.0.0.1:${API_HOST_PORT:-18000}:8000"]
-    networks: [internal]
+    networks: [internal, proxy]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-proxy}
+      # Longer rule than zapys-web, so it wins for /api/ on the same host.
+      traefik.http.routers.zapys-api.rule: Host(`${APP_DOMAIN:?}`) && PathPrefix(`/api/`)
+      traefik.http.routers.zapys-api.tls: "true"
+      traefik.http.routers.zapys-api.middlewares: zapys-api-body-limit
+      traefik.http.middlewares.zapys-api-body-limit.buffering.maxRequestBodyBytes: "10485760"
+      traefik.http.services.zapys-api.loadbalancer.server.port: "8000"
     mem_limit: 256m
     restart: unless-stopped
 
@@ -77,8 +87,13 @@ services:
     image: ${IMAGE_REGISTRY:?}/zapys-web:${IMAGE_TAG:?}
     environment:
       WEB_ENVIRONMENT: production
-    ports: ["127.0.0.1:${WEB_HOST_PORT:-18080}:8080"]
-    networks: [internal]
+    networks: [internal, proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-proxy}
+      traefik.http.routers.zapys-web.rule: Host(`${APP_DOMAIN:?}`)
+      traefik.http.routers.zapys-web.tls: "true"
+      traefik.http.services.zapys-web.loadbalancer.server.port: "8080"
     mem_limit: 64m
     restart: unless-stopped
     logging: *logging
@@ -95,3 +110,7 @@ volumes:
 
 networks:
   internal: {}
+  # Created once per server by bostud/deploys server/bootstrap.sh.
+  proxy:
+    name: ${PROXY_NETWORK:-proxy}
+    external: true

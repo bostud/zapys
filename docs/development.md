@@ -53,7 +53,7 @@
 | `make test-web` | Vitest |
 | `make test-e2e` | `make up`, потім обидва e2e-набори |
 | `make test-e2e-http` | HTTP e2e через go-api-tester (`e2e/http/*.yaml`) проти `E2E_APP_URL` |
-| `make lint-deploy` | actionlint, shellcheck, `docker compose config` і `nginx -t` для файлів розгортання |
+| `make lint-deploy` | actionlint, shellcheck, `docker compose config` і перевірка labels Traefik для файлів розгортання |
 | `make test-deploy` | Тести серверного `deploy.sh` на імітації VPS у Docker (не від root) |
 | `make test-e2e-browser` | Браузерні сценарії PWA (Playwright): офлайн, кеш `/api/`, оновлення |
 | `make lint` | golangci-lint, ESLint, Prettier, typecheck |
