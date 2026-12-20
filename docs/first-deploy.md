@@ -2,11 +2,7 @@
 
 Покрокова інструкція від порожнього Google Cloud project до першого релізу zapys на VPS. Кроки йдуть по черзі, кожен спирається на попередні. Регулярні релізи, відкат, бекапи й діагностика описані в [deployment.md](deployment.md).
 
-> **Цільова схема.** Документ описує розгортання з **Google Secret Manager** замість Infisical. Перш ніж іти за ним, потрібні дві окремі зміни (кожна зі своєю OpenSpec-зміною):
-> - у `bostud/deploys` workflows `build-push.yml`, `deploy.yml` і `server.yml` читають секрети з Google Secret Manager (`google-github-actions/auth` + `gcloud secrets versions access`) і випущені під тегом `v2`;
-> - у zapys `.github/workflows/deploy.yml` викликає `bostud/deploys/...@v2` і передає `env-secret: zapys-env` замість `infisical-*`.
->
-> Назви змінних і inputs нижче (`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_PROJECT_ID`, `env-secret`) є контрактом, який мають реалізувати ці зміни.
+Секрети читає `bostud/deploys@v2` з **Google Secret Manager** (`google-github-actions/auth` + `gcloud secrets versions access`); zapys викликає його з `env-secret: zapys-env` ([ADR-0005](adr/0005-deploy-secrets-in-gcp-secret-manager.md)).
 
 ## Схема
 
@@ -57,7 +53,7 @@ flowchart LR
 - [ ] Домен для zapys і доступ до його DNS.
 - [ ] VPS: IP, SSH-доступ своїм користувачем із `sudo`, наявний користувач `deploy`.
 - [ ] Google-акаунт і billing account у Google Cloud (Secret Manager без billing не вмикається; для zapys витрати в межах безкоштовного ліміту або центів на місяць).
-- [ ] Локально: `~/projects/personal/deploys` зі зміною на Google Secret Manager (тег `v2` ще не на GitHub) і гілка zapys із переходом на `@v2`.
+- [ ] Локально: `~/projects/personal/deploys` з `main` на Secret Manager (тег `v2` і push — у §5) і гілка zapys `feature/gcp-secret-manager` з переходом на `@v2`.
 
 ## 1. Локальна машина
 
@@ -335,7 +331,7 @@ sed -i -e "s|^  GCP_WORKLOAD_IDENTITY_PROVIDER: \"\"|  GCP_WORKLOAD_IDENTITY_PRO
        -e 's|^  GCP_PROJECT_ID: ""|  GCP_PROJECT_ID: "<PROJECT_ID>"|' \
   .github/workflows/{deploy,build-push,server}.yml
 grep -nE 'GCP_(WORKLOAD_IDENTITY_PROVIDER|PROJECT_ID):' .github/workflows/*.yml   # шість рядків зі значеннями
-git commit -am "Read secrets from Google Secret Manager" && git tag -f v2
+git commit -am "Set the Google Cloud workload identity provider" && git tag v2
 ```
 
 Обидва значення не є секретами: без токена з потрібними claims (§4.3) вони нічого не дають.

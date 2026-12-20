@@ -2,7 +2,8 @@
 # Server-side deploy (container-runtime spec), run by .github/workflows/deploy.yml
 # over SSH (bostud/deploys deploy.yml, remote-script) as
 #   /opt/apps/zapys/deploy.sh <registry> <sha>
-# next to compose.yaml and .env (rendered from Infisical by the same workflow).
+# next to compose.yaml and .env (the Secret Manager secret zapys-env, written by
+# the same workflow).
 #
 #   1. write .deploy.env.next (the running release stays described by .deploy.env)
 #   2. create the data volumes (idempotent; external, so `down -v` cannot delete them)
@@ -27,7 +28,7 @@ cd "$dir"
 [ -f .env ] || { echo "$dir/.env is missing (see docs/deployment.md)" >&2; exit 1; }
 
 # Reads KEY from .env without sourcing it (values are compose syntax, not shell).
-# Infisical writes KEY='value'; a hand-written file may use KEY="value" or KEY=value.
+# zapys-env holds KEY='value' lines; a hand-written file may use KEY="value" or KEY=value.
 env_get() {
   local value
   value="$(sed -n "s/^$1=//p" .env | tail -n 1)"

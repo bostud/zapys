@@ -15,6 +15,16 @@ fail() { echo "FAIL: $1" >&2; status=1; }
 step "actionlint (.github/workflows)"
 docker run --rm -v "$root:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color || fail "actionlint"
 
+step "deploy contract (.github/workflows/deploy.yml → bostud/deploys@v2)"
+# delivery-pipeline spec: secrets come from Google Secret Manager through
+# bostud/deploys v2; the app .env is the secret zapys-env.
+wf=.github/workflows/deploy.yml
+grep -q 'uses: bostud/deploys/.github/workflows/deploy.yml@v2$' "$wf" || fail "$wf must call bostud/deploys/.github/workflows/deploy.yml@v2"
+grep -q '^      env-secret: zapys-env$' "$wf" || fail "$wf must pass env-secret: zapys-env"
+if grep -n 'infisical-' "$wf"; then fail "$wf must not pass infisical-* inputs"; fi
+grep -q 'uses: bostud/deploys/.github/workflows/build-push.yml@v2$' .github/workflows/deploy-manual.yml \
+  || fail "deploy-manual.yml must call bostud/deploys/.github/workflows/build-push.yml@v2"
+
 step "shellcheck (deploy/**/*.sh)"
 mapfile -t scripts < <(find deploy -name '*.sh' -type f | sort)
 if [ "${#scripts[@]}" -gt 0 ]; then

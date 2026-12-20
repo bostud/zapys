@@ -337,7 +337,7 @@ test_rotation_keeps_three_by_default() {
   assert_eq "$(dumps | wc -l)" "3" "dumps kept without BACKUP_KEEP"
 }
 
-# Infisical renders .env as KEY='value'.
+# zapys-env (Secret Manager) holds .env as KEY='value' lines.
 test_rotation_reads_single_quoted_backup_keep() {
   set_env BACKUP_KEEP "'2'"
   old_dumps
