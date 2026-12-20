@@ -441,12 +441,13 @@ sudo certbot delete --cert-name zapys.example.com
 
 ## 8. Перше розгортання
 
-**Actions → deploy-manual → Run workflow**, *Use workflow from* = `develop`.
+**Actions → deploy-manual → Run workflow**, *Use workflow from* = `develop`, прапорець **long_checks** увімкнути: перший запуск перевіряє все.
 
 | Job | Що робить | Що бачити |
 |---|---|---|
 | `guard` | дозволяє лише `develop`/`main` | `deploying from develop` |
-| `ci` | усі перевірки PR | зелений |
+| `ci` | швидкі перевірки: API, web, лінт розгортання (образи збирає `publish`) | зелений |
+| `long` | `checks-long`: e2e і тест `deploy.sh` (лише з `long_checks`) | зелений, ~7 хв |
 | `publish` | збирає `ghcr.io/bostud/zapys-api:<sha>` і `zapys-web:<sha>` | перший раз кілька хвилин |
 | `deploy / validate inputs` | SHA і registry | |
 | `deploy / deploy zapys → VPS` | вхід у Google Cloud через WIF, читає `vps-ssh-*`, `ghcr-read-token` і `zapys-env`, копіює файли в `/opt/apps/zapys`, запускає `deploy.sh` | у лозі `==> volumes`, `==> pull …`, `==> postgres and redis`, `==> backup database`, `==> migrate`, `==> start release <sha>`, `==> deployed <sha>`; далі health `https://zapys.example.com/api/readyz` = `200` |

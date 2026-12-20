@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { NetworkError, onUnauthenticated } from '../../../shared/api/client'
 import { SERVICE } from '../../../shared/routes'
@@ -30,9 +30,11 @@ export function AuthProvider({ api, children }: { api: AuthApi; children: ReactN
     }
   }, [api, attempt])
 
-  // Offline: check again as soon as the browser is back online.
+  // Offline: check again as soon as the browser is back online. A layout effect
+  // subscribes in the same commit that shows the offline state; a passive effect
+  // runs later and could miss an "online" event fired in between.
   const offline = state.kind === 'offline'
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!offline) return
     const again = () => {
       setState({ kind: 'checking' })

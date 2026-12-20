@@ -1,6 +1,11 @@
 # Manual deploy (delivery-pipeline spec): Actions → deploy-manual → Run workflow,
 # "Use workflow from" = develop or main. Deploys the latest commit of that branch:
-#   guard (develop|main only) → CI → publish images :sha (skipped if present) → deploy
+#   guard (develop|main only) → fast CI checks → publish images :sha (skipped if
+#   present) → deploy → smoke
+# With long_checks ticked, the long suites (checks-long.yml: e2e, server deploy
+# test) run alongside the fast checks and must pass before publishing.
+# The fast checks skip the separate image build: publish builds the same images
+# and pushes nothing if that build fails.
 # Publishing and deploying use the shared workflows of bostud/deploys; server
 # access and .env come from Google Secret Manager, so this repository holds no secrets.
 # Merging a pull request deploys nothing.
@@ -8,6 +13,11 @@ name: deploy-manual
 
 on:
   workflow_dispatch:
+    inputs:
+      long_checks:
+        description: Also run the long checks (e2e, server deploy test) before publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,9 +33,19 @@ jobs:
   ci:
     needs: guard
     uses: ./.github/workflows/ci.yml
+    with:
+      images: false
 
+  long:
+    needs: guard
+    if: inputs.long_checks
+    uses: ./.github/workflows/checks-long.yml
+
+  # A skipped `long` must not block publishing, a failed one must: the default
+  # success() would skip this job (and deploy) whenever `long` is skipped.
   publish:
-    needs: [guard, ci]
+    needs: [guard, ci, long]
+    if: ${{ !failure() && !cancelled() }}
     uses: bostud/deploys/.github/workflows/build-push.yml@v2
     permissions:
       contents: read
@@ -40,6 +60,7 @@ jobs:
 
   deploy:
     needs: [guard, publish]
+    if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/deploy.yml
     permissions:
       contents: read

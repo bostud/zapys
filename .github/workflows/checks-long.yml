@@ -1,0 +1,75 @@
+# Long checks (delivery-pipeline spec): never run automatically. Start them by
+# hand for any branch (Actions → checks-long → Run workflow), e.g. before
+# merging a PR that touches the e2e paths, auth, the PWA or deploy/, and link
+# the run in the PR. deploy-manual.yml calls this when long_checks is ticked.
+name: checks-long
+
+on:
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: e2e (go-api-tester + Playwright) against the compose stack
+        type: boolean
+        default: true
+      deploy_script:
+        description: server deploy.sh against a simulated server (make test-deploy)
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      e2e:
+        type: boolean
+        default: true
+      deploy_script:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e (go-api-tester + Playwright)
+    if: inputs.e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: apps/web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/web
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: cp .env.example .env
+      # Starts the compose stack, then HTTP (go-api-tester) and browser (Playwright) suites.
+      - run: make test-e2e
+      - name: Stack logs
+        if: failure()
+        run: docker compose logs --no-color
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
+
+  # The server deploy script against a simulated server in Docker (deploy/test).
+  deploy-script:
+    name: deploy script (simulated server)
+    if: inputs.deploy_script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-deploy

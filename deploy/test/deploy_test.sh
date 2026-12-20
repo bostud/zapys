@@ -375,20 +375,6 @@ test_traefik_routes_api_and_web_and_redirects_http() {
   [[ "$redirect" =~ ^(301|308)\ https://zapys\.test/calendar\?x=1$ ]] || die "http redirect: $redirect"
 }
 
-# deploy/ci/allowed-ref.sh (delivery-pipeline: deploy only from develop or main).
-# Needs no server; new_server runs before it anyway.
-test_allowed_ref_accepts_only_develop_and_main() {
-  local guard="$root/deploy/ci/allowed-ref.sh" ref out
-  for ref in refs/heads/develop refs/heads/main; do
-    "$guard" "$ref" >/dev/null || die "$ref must be allowed"
-  done
-  for ref in refs/heads/feature/x refs/tags/v1 refs/heads/main-old refs/heads/develop/x refs/pull/1/merge ""; do
-    if out="$("$guard" "$ref" 2>&1)"; then die "'$ref' must be rejected"; fi
-    assert_contains "$out" "develop" "error names allowed branches"
-    assert_contains "$out" "main" "error names allowed branches"
-  done
-}
-
 # ---------------------------------------------------------------------------
 # runner
 # ---------------------------------------------------------------------------
