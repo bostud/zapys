@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { apiUrl, server } from '../../../test/msw'
 import type { Comparison } from '../domain/comparison'
 import type { CalendarRecord, RecordInput } from '../domain/record'
+import type { CalendarSummary, SummaryPeriod } from '../domain/summary'
 
 type Seed = Partial<CalendarRecord> & Pick<CalendarRecord, 'startsAt'>
 
@@ -32,8 +33,30 @@ function offsetMinutes(offset: string) {
   return sign * (h! * 60 + m!)
 }
 
+/** Canned summaries by period; a period without one answers 404. */
+export type Summaries = Partial<Record<SummaryPeriod, CalendarSummary>>
+
+/** A summary with zeros, overridden by `over`. */
+export function summaryOf(
+  period: CalendarSummary['period'],
+  over: Partial<Omit<CalendarSummary, 'period'>> = {},
+): CalendarSummary {
+  const uah = (amount: number) => ({ amount, currency: 'UAH' })
+  return {
+    period,
+    records: { finished: 0, upcoming: 0 },
+    revenue: { finished: uah(0), upcoming: uah(0) },
+    people: { finished: 0, planned: 0 },
+    ...over,
+  }
+}
+
 /** Installs an in-memory calendar API and returns its state and request log. */
-export function fakeCalendarApi(initial: Seed[] = [], comparison?: Comparison) {
+export function fakeCalendarApi(
+  initial: Seed[] = [],
+  comparison?: Comparison,
+  summaries: Summaries = {},
+) {
   const records: CalendarRecord[] = initial.map((r, i) => {
     const durationMinutes = r.durationMinutes ?? 60
     return {
@@ -145,6 +168,12 @@ export function fakeCalendarApi(initial: Seed[] = [], comparison?: Comparison) {
     http.get(apiUrl('/api/calendar/comparison'), ({ request }) => {
       requests.push({ method: 'GET', url: new URL(request.url) })
       return comparison ? HttpResponse.json(comparison) : notFound()
+    }),
+    http.get(apiUrl('/api/calendar/summary'), ({ request }) => {
+      const url = new URL(request.url)
+      requests.push({ method: 'GET', url })
+      const s = summaries[(url.searchParams.get('period') ?? 'week') as SummaryPeriod]
+      return s ? HttpResponse.json(s) : notFound()
     }),
   )
   return {

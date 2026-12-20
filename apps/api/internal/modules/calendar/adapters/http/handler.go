@@ -6,9 +6,11 @@
 //	POST   /api/calendar/records/{id}/cancel|restore  change status
 //	DELETE /api/calendar/records/{id}                 delete for good
 //	GET    /api/calendar/comparison?period=&a=&b=&sameElapsed=
+//	GET    /api/calendar/summary?period=&date=        finished / upcoming in a period
 //
 // Times are RFC 3339; responses use the organization's zone. The comparison
-// defaults to this week against the previous one, with sameElapsed on. The
+// defaults to this week against the previous one, with sameElapsed on; the
+// summary defaults to this week. The
 // organization always comes from the request context
 // (organization-data-access spec), never from the request.
 package http
@@ -45,6 +47,7 @@ func Register(mux *http.ServeMux, svc *app.Service, log *slog.Logger, now func()
 	mux.HandleFunc("POST /api/calendar/records/{id}/restore", h.transition(svc.Restore))
 	mux.HandleFunc("DELETE /api/calendar/records/{id}", h.delete)
 	mux.HandleFunc("GET /api/calendar/comparison", h.compare)
+	mux.HandleFunc("GET /api/calendar/summary", h.summary)
 }
 
 // --- JSON shapes ---------------------------------------------------------
@@ -391,6 +394,53 @@ func toComparison(c app.Comparison, kind period.Kind, org organization.Organizat
 		out.Services[i] = row
 	}
 	return out
+}
+
+type splitJSON struct {
+	Finished int64 `json:"finished"`
+	Upcoming int64 `json:"upcoming"`
+}
+
+type summaryJSON struct {
+	Period  period.Range `json:"period"`
+	Records splitJSON    `json:"records"`
+	Revenue struct {
+		Finished money.Amount `json:"finished"`
+		Upcoming money.Amount `json:"upcoming"`
+	} `json:"revenue"`
+	People struct {
+		Finished int `json:"finished"`
+		Planned  int `json:"planned"`
+	} `json:"people"`
+}
+
+// summary: the calendar-summary of a period (reporting-periods), this week
+// by default.
+func (h handler) summary(w http.ResponseWriter, r *http.Request) {
+	org, ok := orgOf(w, r)
+	if !ok {
+		return
+	}
+	v := r.URL.Query()
+	kind := v.Get("period")
+	if kind == "" {
+		kind = string(period.Week)
+	}
+	rng, err := period.Parse(kind, v.Get("date"), h.now(), org.Location)
+	if fields := period.InvalidFields(err); len(fields) > 0 {
+		httpjson.WriteValidation(w, fields)
+		return
+	}
+	sum, err := h.svc.Summary(r.Context(), domain.OrgID(org.ID), domain.Range{From: rng.From, To: rng.To})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := summaryJSON{Period: rng, Records: splitJSON(sum.Records)}
+	out.Revenue.Finished = money.Of(sum.Revenue.Finished, org.Currency)
+	out.Revenue.Upcoming = money.Of(sum.Revenue.Upcoming, org.Currency)
+	out.People.Finished, out.People.Planned = sum.People.Finished, sum.People.Planned
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // --- errors --------------------------------------------------------------

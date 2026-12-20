@@ -87,6 +87,12 @@ func (r Record) IsVisit(now time.Time) bool {
 	return r.Status == Scheduled && !r.StartsAt.After(now)
 }
 
+// IsFinished: a scheduled record whose end has passed (calendar-summary spec);
+// a record in progress is still upcoming.
+func (r Record) IsFinished(now time.Time) bool {
+	return r.Status == Scheduled && !r.EndsAt().After(now)
+}
+
 // Cancel keeps the record with status cancelled.
 func (r Record) Cancel() (Record, error) {
 	if r.Status != Scheduled {

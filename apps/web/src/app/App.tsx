@@ -16,12 +16,14 @@ import {
 import { OrganizationName } from '../modules/organization/ui/OrganizationName'
 import { createQueryClient } from '../shared/api/queryClient'
 import { servicePath } from '../shared/routes'
+import { ThemeProvider } from '../shared/theme/ThemeProvider'
 import { Offline } from '../shared/ui/states'
 import { ClearQueriesOnSignOut } from './ClearQueriesOnSignOut'
 import { UpdatePrompt } from './pwa/UpdatePrompt'
 import { WorkspaceFrame } from './workspace/WorkspaceLayout'
 import { sections } from './workspace/sections'
 import { WorkspaceRoutes } from './workspace/WorkspaceRoutes'
+import { ThemeMenu } from './ThemeMenu'
 
 type Props = {
   config: AppConfig | ConfigError
@@ -33,6 +35,27 @@ type Props = {
 export function App({ config, healthApi, authApi, organizationApi }: Props) {
   // One in-memory server-state cache per app instance (never persisted).
   const [queryClient] = useState(createQueryClient)
+  // The theme belongs to the browser, not the session (theme-preference spec).
+  return (
+    <ThemeProvider>
+      <Portal
+        config={config}
+        healthApi={healthApi}
+        authApi={authApi}
+        organizationApi={organizationApi}
+        queryClient={queryClient}
+      />
+    </ThemeProvider>
+  )
+}
+
+function Portal({
+  config,
+  healthApi,
+  authApi,
+  organizationApi,
+  queryClient,
+}: Props & { queryClient: ReturnType<typeof createQueryClient> }) {
   if (config instanceof Error) {
     return (
       <main className="shell">
@@ -68,6 +91,7 @@ export function App({ config, healthApi, authApi, organizationApi }: Props) {
                 <span className="env-badge">{config.environment}</span>
               )}
               <OrganizationName />
+              <ThemeMenu />
               <UserMenu />
             </header>
             <main>

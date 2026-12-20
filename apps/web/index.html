@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0e5a52" />
+    <script id="theme-init">
+      // The theme before the first paint (dark-theme design D2). A copy of
+      // resolveTheme + applyTheme in src/shared/theme/theme.ts; a test keeps them in step.
+      ;(function () {
+        var choice = null
+        try {
+          choice = localStorage.getItem('zapys.theme')
+        } catch (e) {}
+        var dark =
+          choice === 'dark' ||
+          (choice !== 'light' &&
+            typeof matchMedia === 'function' &&
+            matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+        var meta = document.querySelector('meta[name="theme-color"]')
+        if (meta) meta.setAttribute('content', dark ? '#0b1f1c' : '#0e5a52')
+      })()
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Zapys</title>

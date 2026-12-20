@@ -1,5 +1,6 @@
 import type { Comparison, ComparisonMode } from '../domain/comparison'
 import type { CalendarRecord, RecordInput } from '../domain/record'
+import type { CalendarSummary, SummaryPeriod } from '../domain/summary'
 
 export type ComparisonQuery = {
   period: ComparisonMode
@@ -18,4 +19,6 @@ export interface CalendarApi {
   restore(id: string): Promise<CalendarRecord>
   remove(id: string): Promise<void>
   comparison(q: ComparisonQuery): Promise<Comparison>
+  /** Summary of the current day, week or month (server's today). */
+  summary(period: SummaryPeriod): Promise<CalendarSummary>
 }

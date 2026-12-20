@@ -310,3 +310,62 @@ func TestOrganizationComesFromContextOnly(t *testing.T) {
 		t.Fatalf("B sees %v", items)
 	}
 }
+
+// calendar-summary spec «API підсумку».
+func TestSummary_CurrentWeekByDefault(t *testing.T) {
+	s := newServer(t)
+	s.repo.Sum = domain.Summary{
+		Records: domain.Split{Finished: 2, Upcoming: 2},
+		Revenue: domain.Split{Finished: 100000, Upcoming: 110000},
+		People:  domain.PeopleSplit{Finished: 2, Planned: 3},
+	}
+	res := s.do("GET", "/api/calendar/summary", "")
+	if res.status != http.StatusOK {
+		t.Fatalf("summary = %d %s", res.status, res.body)
+	}
+	c := res.json(t)
+	p := c["period"].(map[string]any)
+	if p["period"] != "week" || p["from"] != "2026-05-11T00:00:00+03:00" || p["to"] != "2026-05-18T00:00:00+03:00" {
+		t.Fatalf("period = %v", p)
+	}
+	rec, people := c["records"].(map[string]any), c["people"].(map[string]any)
+	if rec["finished"] != float64(2) || rec["upcoming"] != float64(2) || people["finished"] != float64(2) || people["planned"] != float64(3) {
+		t.Fatalf("counts = %v", c)
+	}
+	rev := c["revenue"].(map[string]any)
+	fin, up := rev["finished"].(map[string]any), rev["upcoming"].(map[string]any)
+	if fin["amount"] != float64(100000) || fin["currency"] != "UAH" || up["amount"] != float64(110000) || up["currency"] != "UAH" {
+		t.Fatalf("revenue = %v", rev)
+	}
+	if !s.repo.SumNow.Equal(now) || !s.repo.SumRange.From.Equal(time.Date(2026, 5, 11, 0, 0, 0, 0, kyiv)) {
+		t.Fatalf("asked %+v at %v", s.repo.SumRange, s.repo.SumNow)
+	}
+}
+
+func TestSummary_ChosenPeriod(t *testing.T) {
+	s := newServer(t)
+	for target, want := range map[string][2]string{
+		"/api/calendar/summary?period=day":                   {"2026-05-13T00:00:00+03:00", "2026-05-14T00:00:00+03:00"},
+		"/api/calendar/summary?period=month":                 {"2026-05-01T00:00:00+03:00", "2026-06-01T00:00:00+03:00"},
+		"/api/calendar/summary?period=month&date=2026-03-15": {"2026-03-01T00:00:00+02:00", "2026-04-01T00:00:00+03:00"},
+	} {
+		res := s.do("GET", target, "")
+		p, _ := res.json(t)["period"].(map[string]any)
+		if res.status != http.StatusOK || p["from"] != want[0] || p["to"] != want[1] {
+			t.Errorf("%s = %d %s", target, res.status, res.body)
+		}
+	}
+}
+
+func TestSummary_Invalid(t *testing.T) {
+	s := newServer(t)
+	for target, field := range map[string]string{
+		"/api/calendar/summary?period=week&date=2026-13-01": "date",
+		"/api/calendar/summary?period=decade":               "period",
+	} {
+		res := s.do("GET", target, "")
+		if res.status != http.StatusUnprocessableEntity || res.fields(t)[field] != "invalid" {
+			t.Errorf("%s = %d %s", target, res.status, res.body)
+		}
+	}
+}

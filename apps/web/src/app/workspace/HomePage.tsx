@@ -1,13 +1,15 @@
-import { todayIn, zonedInstant } from '../../modules/calendar/application/time'
+import { todayIn } from '../../modules/calendar/application/time'
 import { useRecords } from '../../modules/calendar/ui/queries'
 import { useSalesList } from '../../modules/sales/ui/queries'
 import { useServicesList } from '../../modules/services/ui/queries'
 import { useStorageList } from '../../modules/storage/ui/queries'
 import { servicePath } from '../../shared/routes'
 import { Fab } from '../../shared/ui/Fab'
-import { eventColors } from '../../shared/ui/palette'
 import { Tile } from '../../shared/ui/Tile'
 import { SettingsIcon } from './icons'
+import { PeriodSummary } from './PeriodSummary'
+import { TodayAgenda } from './TodayAgenda'
+import { todayRange } from './agenda'
 import { sections } from './sections'
 
 type Props = { tz: string; now?: Date }
@@ -19,15 +21,19 @@ const tints: Record<string, { bg: string; ink: string }> = {
   services: tint(0),
   storage: tint(3),
   sales: tint(4),
-  settings: { bg: '#e8ebef', ink: '#4b5563' },
+  settings: { bg: 'var(--color-cancelled-bg)', ink: 'var(--color-cancelled-text)' },
 }
 
+// CSS variables rather than hex values, so the tints follow the theme.
 function tint(i: number) {
-  const c = eventColors[i]!
-  return { bg: c.bg, ink: c.edge }
+  return { bg: `var(--event-${i}-bg)`, ink: `var(--event-${i}-edge)` }
 }
 
-/** The workspace home page: every module as a tile with a counter (home-dashboard spec). */
+/**
+ * The workspace home page (home-dashboard spec): today's records, the
+ * calendar summary of the chosen period, then every module as a tile with a
+ * counter.
+ */
 export function HomePage({ tz, now = new Date() }: Props) {
   const today = todayIn(tz, now)
   const counts = useCounts(tz, today)
@@ -42,6 +48,8 @@ export function HomePage({ tz, now = new Date() }: Props) {
         <h2>Головна</h2>
         <TodayChip date={today} />
       </div>
+      <TodayAgenda tz={tz} now={now} today={today} />
+      <PeriodSummary tz={tz} now={now} today={today} />
       <ul className="tile-grid" aria-label="Модулі">
         {modules.map((m) => (
           <li key={m.id}>
@@ -69,10 +77,8 @@ export function HomePage({ tz, now = new Date() }: Props) {
 
 /** Counters of the tiles; a counter that is loading or failed is left out. */
 function useCounts(tz: string, today: string): Record<string, number | undefined> {
-  const records = useRecords({
-    from: zonedInstant(today, '00:00', tz),
-    to: zonedInstant(nextDay(today), '00:00', tz),
-  })
+  // Same range, so the same query, as the «Сьогодні» block.
+  const records = useRecords(todayRange(today, tz))
   const services = useServicesList({})
   const storage = useStorageList({})
   const sales = useSalesList({ period: 'day', date: today })
@@ -82,11 +88,6 @@ function useCounts(tz: string, today: string): Record<string, number | undefined
     storage: storage.data?.items.length,
     sales: sales.data?.totals.count,
   }
-}
-
-function nextDay(date: string): string {
-  const [y, m, d] = date.split('-').map(Number)
-  return new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10)
 }
 
 const weekday = new Intl.DateTimeFormat('uk', { weekday: 'short', timeZone: 'UTC' })

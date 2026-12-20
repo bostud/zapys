@@ -1,96 +1,280 @@
-# Перше розгортання zapys: Infisical, VPS, deploys
+# Перше розгортання zapys: Google Cloud, VPS, deploys
 
-Покрокова інструкція від порожнього Infisical до першого релізу zapys на VPS. Кроки виконуються по черзі: кожен наступний спирається на попередні. Регулярні релізи, відкат, бекапи й діагностика описані в [deployment.md](deployment.md).
+Покрокова інструкція від порожнього Google Cloud project до першого релізу zapys на VPS. Кроки йдуть по черзі, кожен спирається на попередні. Регулярні релізи, відкат, бекапи й діагностика описані в [deployment.md](deployment.md).
 
-| Частина | Що там для zapys |
+> **Цільова схема.** Документ описує розгортання з **Google Secret Manager** замість Infisical. Перш ніж іти за ним, потрібні дві окремі зміни (кожна зі своєю OpenSpec-зміною):
+> - у `bostud/deploys` workflows `build-push.yml`, `deploy.yml` і `server.yml` читають секрети з Google Secret Manager (`google-github-actions/auth` + `gcloud secrets versions access`) і випущені під тегом `v2`;
+> - у zapys `.github/workflows/deploy.yml` викликає `bostud/deploys/...@v2` і передає `env-secret: zapys-env` замість `infisical-*`.
+>
+> Назви змінних і inputs нижче (`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_PROJECT_ID`, `env-secret`) є контрактом, який мають реалізувати ці зміни.
+
+## Схема
+
+```mermaid
+flowchart LR
+    O[Оператор] -->|Run workflow| GH[GitHub Actions<br/>zapys → bostud/deploys@v2]
+    GH -->|OIDC-токен| STS[Google STS<br/>Workload Identity Federation]
+    STS -->|федеративний токен| SM[(Secret Manager<br/>vps-ssh-*, ghcr-read-token,<br/>traefik-env, zapys-env)]
+    GH -->|SSH deploy@VPS<br/>.env + compose + deploy.sh| VPS[VPS]
+    GH -->|push образів| GHCR[(GHCR)]
+    VPS -->|pull| GHCR
+    subgraph VPS
+        T[Traefik] --> W[zapys-web]
+        T --> A[zapys-api]
+    end
+    U[Користувач] -->|https| T
+    U -->|Увійти через Google| G[Google OAuth<br/>accounts.google.com]
+    G -->|callback з code| A
+```
+
+| Інструмент | Що там для zapys |
 |---|---|
-| **Infisical** | доступ CI до сервера (`vps-infra`) і `.env` застосунку (`zapys`), machine identity для GitHub OIDC |
-| **VPS** | Docker, користувач `deploy`, Traefik, каталог `/opt/apps/zapys` |
-| **`bostud/deploys`** | reusable workflows `build-push.yml@v1` і `deploy.yml@v1`, які викликає zapys; workflow `server`, що ставить Traefik |
+| **Локальна машина** | SSH-ключ для CI, `gcloud` CLI |
+| **DNS** | A/AAAA-запис домену zapys |
+| **VPS** | наявний користувач `deploy` з доступом до Docker, Traefik, каталог `/opt/apps/zapys` |
+| **Google Cloud** | project з OAuth client для входу через Google, Workload Identity Federation для GitHub OIDC, Secret Manager із доступом до сервера і `.env` застосунку |
+| **`bostud/deploys`** | reusable workflows `build-push.yml@v2` і `deploy.yml@v2`, які викликає zapys; workflow `server`, що ставить Traefik |
+| **nginx** (лише якщо він тримає 80/443) | тимчасовий міст на Traefik |
 | **zapys** (GitHub) | гілки, environment `production`, запуск **deploy-manual** |
 
-Далі в прикладах `zapys.example.com` означає домен zapys, а `<IP>` — адресу VPS.
+Далі в прикладах `zapys.example.com` означає домен zapys, `<IP>` адресу VPS, `<PROJECT_ID>` id Google Cloud project, а `<PROJECT_NUMBER>` його номер.
+
+### Порядок дій
+
+| # | Інструмент | Дія | Потрібно для |
+|---|---|---|---|
+| 1 | Локальна машина | згенерувати SSH-ключ CI, встановити `gcloud` | 3.2, 4.4 |
+| 2 | DNS | A-запис на `<IP>` | 4.2 (redirect URI), 6, 8 |
+| 3 | VPS | ключ CI в `authorized_keys`, firewall, bootstrap, з'ясувати порти 80/443 | 4.4 (known_hosts, порти), 5.4 |
+| 4 | Google Cloud | project → OAuth client → WIF → секрети → доступ | 5, 8 |
+| 5 | `bostud/deploys` | вписати WIF provider, тег `v2`, push, Traefik | 8 |
+| 6 | nginx | міст (лише якщо 80/443 зайняті) | 8 |
+| 7 | zapys (GitHub) | environment, гілки, злиття | 8 |
+| 8 | GitHub Actions | **deploy-manual** | |
 
 ## 0. Що підготувати
 
 - [ ] Домен для zapys і доступ до його DNS.
-- [ ] IP VPS і SSH-доступ користувачем із `sudo`.
-- [ ] Обліковий запис Infisical Cloud (app.infisical.com).
-- [ ] Google Cloud project для OAuth client (вхід у портал, §1.4).
-- [ ] Локально: `~/projects/personal/deploys` (`main`, локальні коміти ще не на GitHub) і гілка zapys `feature/traefik-deploy`.
+- [ ] VPS: IP, SSH-доступ своїм користувачем із `sudo`, наявний користувач `deploy`.
+- [ ] Google-акаунт і billing account у Google Cloud (Secret Manager без billing не вмикається; для zapys витрати в межах безкоштовного ліміту або центів на місяць).
+- [ ] Локально: `~/projects/personal/deploys` зі зміною на Google Secret Manager (тег `v2` ще не на GitHub) і гілка zapys із переходом на `@v2`.
 
-## 1. Infisical
+## 1. Локальна машина
 
-### 1.1 Machine identity `github-actions`
+### 1.1 SSH-ключ для CI
 
-Organization → **Access Control → Machine Identities → Create**:
-- Name `github-actions`, Organization role **No Access**: доступ дається лише на рівні проєктів.
-- Сторінка identity → **Authentication**: видалити Universal Auth → **Add** → **OIDC Auth**:
+Окремий ключ, яким GitHub Actions заходить на сервер як `deploy`. Особистий ключ для цього не використовувати.
 
-| Поле | Значення |
-|---|---|
-| OIDC Discovery URL | `https://token.actions.githubusercontent.com` |
-| Issuer | `https://token.actions.githubusercontent.com` |
-| CA Certificate | порожньо |
-| Subject | `repo:{bostud,bostud@25035960}/*` |
-| Audiences | `https://github.com/bostud` |
-| Claims | `repository_owner_id` = `25035960`<br>`job_workflow_ref` = `bostud/deploys/.github/workflows/*` |
-| Access Token TTL | `600` |
-| Access Token Max TTL | `600` |
-| Access Token Max Number of Uses | `0` |
-| Access Token Trusted IPs | без змін |
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/vps-deploy -N "" -C "github-actions deploy"
+```
 
-- [ ] Скопіювати **Identity ID** (сторінка identity, вгорі). Він не є секретом і знадобиться в §3.1.
+Приватна частина піде в Secret Manager (§4.4), публічна на сервер (§3.2).
+
+### 1.2 gcloud CLI
+
+```bash
+gcloud version || echo "встановити: https://cloud.google.com/sdk/docs/install"
+gcloud auth login
+```
+
+## 2. DNS
+
+- [ ] A-запис `zapys.example.com` → `<IP>`. Якщо на сервері є IPv6, ще й AAAA.
+- [ ] Перевірка: `dig +short zapys.example.com` дає `<IP>`.
+
+## 3. VPS
+
+### 3.1 Користувач `deploy`
+
+Користувач уже є. Перевірити, що він бачить Docker:
+
+```bash
+id deploy                                   # серед груп є docker
+sudo -u deploy docker ps --format '{{.Names}}' | head -3
+docker compose version
+```
+
+Якщо `docker` у групах немає: `sudo usermod -aG docker deploy`.
+
+### 3.2 Ключ CI
+
+```bash
+sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+echo "<вміст ~/.ssh/vps-deploy.pub>" | sudo tee -a /home/deploy/.ssh/authorized_keys
+sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys && sudo chmod 600 /home/deploy/.ssh/authorized_keys
+```
+
+Перевірка зі своєї машини тим самим ключем, що піде в Secret Manager:
+```bash
+ssh -i ~/.ssh/vps-deploy deploy@<IP> 'docker ps --format "{{.Names}}" | head -3'
+```
+
+Відбиток ключа хоста, щоб звірити його в §4.4:
+```bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+### 3.3 Firewall
+
+```bash
+sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable && sudo ufw status
+```
+
+### 3.4 Bootstrap і каталог zapys
+
+З локальної копії `deploys`:
+```bash
+scp ~/projects/personal/deploys/server/bootstrap.sh <you>@<IP>:/tmp/
+ssh <you>@<IP> 'sudo bash /tmp/bootstrap.sh deploy && sudo install -d -o deploy -g deploy /opt/apps/zapys'
+```
+Має вивести `bootstrap: OK`. Скрипт створює `/opt/traefik`, `/opt/deploys/bin`, `/opt/apps` і Docker-мережу `proxy`, а друга команда створює `/opt/apps/zapys`. Повторний запуск нічого не ламає.
+
+### 3.5 Хто тримає 80/443
+
+```bash
+sudo ss -tlnp '( sport = :80 or sport = :443 )'
+```
+
+- **Порожньо:** Traefik стане на 80/443 сам. `HTTP_PORT`/`HTTPS_PORT` у `traefik-env` (§4.4) не задавати, §6 пропустити.
+- **nginx** (зараз так, бо на ньому brands і eventhub): Traefik піде на 8000/8443 (`HTTP_PORT`/`HTTPS_PORT` у `traefik-env`), а nginx пересилатиме домен zapys на Traefik (§6). brands і eventhub лишаються на nginx, поки не настане їхня черга ([`bostud/deploys` docs/rollout.md](https://github.com/bostud/deploys/blob/main/docs/rollout.md)). Перевірити, що 8000/8443 вільні: `sudo ss -tlnp '( sport = :8000 or sport = :8443 )'` нічого не виводить.
+
+## 4. Google Cloud
+
+Один project тримає все: OAuth client для входу, Workload Identity Federation для GitHub Actions і Secret Manager. Команди виконуються на своїй машині.
+
+### 4.1 Project, billing, API
+
+```bash
+gcloud projects create <PROJECT_ID> --name="bostud prod"
+gcloud billing accounts list                                   # ACCOUNT_ID
+gcloud billing projects link <PROJECT_ID> --billing-account=<ACCOUNT_ID>
+gcloud config set project <PROJECT_ID>
+gcloud services enable secretmanager.googleapis.com iam.googleapis.com \
+  iamcredentials.googleapis.com sts.googleapis.com
+gcloud projects describe <PROJECT_ID> --format='value(projectNumber)'   # <PROJECT_NUMBER>
+```
+
+`<PROJECT_ID>` має бути глобально унікальним. `<PROJECT_NUMBER>` знадобиться в §4.3, §4.5 і §5.1.
+
+### 4.2 Вхід через Google (OAuth client)
+
+Google Cloud Console → project `<PROJECT_ID>` → **Google Auth Platform**:
+
+1. **Branding:** App name `zapys`, User support email, Developer contact email. **Authorized domains:** `example.com` (домен zapys без піддоменів). Логотип не додавати: з ним Google вимагає перевірку бренду.
+2. **Audience:** User type **External** → **Publish app**. Поки застосунок у статусі *Testing*, увійти можуть лише додані тестові користувачі. Scopes входу нечутливі, тож перевірка Google для публікації не потрібна.
+3. **Data Access → Add or remove scopes:** `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`.
+4. **Clients → Create client:** тип **Web application**, назва `zapys-prod`.
+   - *Authorized JavaScript origins* не потрібні, бо вхід іде через редирект сервера.
+   - *Authorized redirect URIs*: рівно `https://zapys.example.com/api/auth/google/callback`.
+5. Скопіювати **Client ID** і **Client secret** одразу: секрет показується лише під час створення. Вони підуть у `zapys-env` (§4.4) і більше ніде не зберігаються, у GitHub вони не потрібні.
+
+Повний опис змінних входу: [deployment.md](deployment.md#вхід-через-google).
+
+### 4.3 Workload Identity Federation для GitHub Actions
+
+GitHub Actions отримує доступ до секретів за OIDC-токеном job-а, без ключів сервісного акаунта. Доступ видається напряму ідентичностям пулу, без service account.
+
+```bash
+gcloud iam workload-identity-pools create github \
+  --location=global --display-name="GitHub Actions"
+
+gcloud iam workload-identity-pools providers create-oidc github-actions \
+  --location=global --workload-identity-pool=github \
+  --display-name="bostud/deploys workflows" \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping='google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.repository_owner_id=assertion.repository_owner_id,attribute.job_workflow_ref=assertion.job_workflow_ref' \
+  --attribute-condition="assertion.repository_owner_id == '25035960' && assertion.job_workflow_ref.startsWith('bostud/deploys/.github/workflows/')"
+```
+
+- [ ] Скопіювати назву provider-а, вона не є секретом і знадобиться в §5.1:
+  ```bash
+  gcloud iam workload-identity-pools providers describe github-actions \
+    --location=global --workload-identity-pool=github --format='value(name)'
+  # projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/github-actions
+  ```
 
 Ось як ці правила зустрічаються з токеном, який GitHub видає job-у деплою zapys. Репозиторій створено після 15.07.2026, тому `sub` містить числові id:
 
-| Claim токена | Значення для zapys | Яке поле перевіряє |
+| Claim токена | Значення для zapys | Що перевіряє |
 |---|---|---|
-| `sub` | `repo:bostud@25035960/zapys@1487626443:environment:production` | Subject |
-| `aud` | `https://github.com/bostud` | Audiences |
-| `repository_owner_id` | `25035960` | Claims |
-| `job_workflow_ref` | `bostud/deploys/.github/workflows/deploy.yml@refs/tags/v1` | Claims |
+| `sub` | `repo:bostud@25035960/zapys@1487626443:environment:production` | `google.subject`; доступ до `zapys-env` (§4.5) |
+| `aud` | `https://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/github-actions` | allowed audiences provider-а (типове значення, `google-github-actions/auth` ставить саме його) |
+| `repository_owner_id` | `25035960` | attribute condition |
+| `job_workflow_ref` | `bostud/deploys/.github/workflows/deploy.yml@refs/tags/v2` | attribute condition |
+| `repository` | `bostud/zapys` | `attribute.repository` |
 
-`job_workflow_ref` вказує на workflow із `bostud/deploys`, а не на workflow zapys. Тому секрети отримує лише код, що лежить у `bostud/deploys`, навіть якщо в zapys з'явиться інший workflow.
+`job_workflow_ref` вказує на workflow із `bostud/deploys`, а не на workflow zapys. Тому токен обмінює лише код, що лежить у `bostud/deploys`, навіть якщо в zapys з'явиться інший workflow. Чужий репозиторій отримає відмову ще на обміні токена, бо його `repository_owner_id` не `25035960`.
 
-### 1.2 Проєкт `vps-infra`: доступ до сервера
+### 4.4 Секрети
 
-**New Project** → назва `vps-infra`. Slug має бути саме `vps-infra`: його перевіряє Settings → Project slug. Середовище `prod` є за замовчуванням.
+Secret Manager не має папок: кожен секрет окремий, групи позначено мітками. Значення передаються через stdin або тимчасовий файл, щоб не потрапити в історію shell.
 
-Шлях `/deploy` (Secrets → `prod` → **Add folder** `deploy`):
+**Доступ до сервера** (замість `vps-infra:/deploy`):
 
-| Ключ | Значення | Як отримати |
+```bash
+printf '%s' '<IP>'  | gcloud secrets create vps-ssh-host --data-file=- --labels=scope=vps-infra
+printf '%s' deploy  | gcloud secrets create vps-ssh-user --data-file=- --labels=scope=vps-infra
+gcloud secrets create vps-ssh-key --data-file="$HOME/.ssh/vps-deploy" --labels=scope=vps-infra
+ssh-keyscan -t ed25519 <IP> | tee /dev/stderr | gcloud secrets create vps-ssh-known-hosts --data-file=- --labels=scope=vps-infra
+read -rs T && printf '%s' "$T" | gcloud secrets create ghcr-read-token --data-file=- --labels=scope=vps-infra; unset T
+```
+
+| Секрет | Значення | Примітка |
 |---|---|---|
-| `VPS_SSH_HOST` | `<IP>` | |
-| `VPS_SSH_USER` | `deploy` | |
-| `VPS_SSH_KEY` | приватний ключ, весь вміст разом із рядками `-----BEGIN/END-----` | `ssh-keygen -t ed25519 -f ~/.ssh/vps-deploy -N "" -C "github-actions deploy"` на своїй машині, потім `cat ~/.ssh/vps-deploy` |
-| `VPS_SSH_KNOWN_HOSTS` | рядок `<IP> ssh-ed25519 AAAA…` | `ssh-keyscan -t ed25519 <IP>`. Відбиток звірити з сервером: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` |
-| `GHCR_READ_TOKEN` | classic PAT | GitHub → Settings → Developer settings → Tokens (classic), scope лише `read:packages`, без строку дії або з нагадуванням. Потрібен, бо пакети `ghcr.io/bostud/zapys-*` приватні, навіть коли репозиторій публічний |
+| `vps-ssh-host` | `<IP>` | |
+| `vps-ssh-user` | `deploy` | |
+| `vps-ssh-key` | приватний ключ із §1.1 разом із рядками `-----BEGIN/END-----` | |
+| `vps-ssh-known-hosts` | рядок `<IP> ssh-ed25519 AAAA…` | відбиток (`ssh-keygen -lf -` на цей рядок) має збігтися з §3.2 |
+| `ghcr-read-token` | classic PAT | GitHub → Settings → Developer settings → Tokens (classic), scope лише `read:packages`, без строку дії або з нагадуванням. Потрібен, бо пакети `ghcr.io/bostud/zapys-*` приватні, навіть коли репозиторій публічний |
 
-Шлях `/traefik`:
+**Traefik** (замість `vps-infra:/traefik`): один секрет у форматі `.env`, кожне значення в одинарних лапках.
 
-| Ключ | Значення |
-|---|---|
-| `ACME_EMAIL` | email для листів Let's Encrypt |
-| `DASHBOARD_AUTH` | вивід `docker run --rm httpd:2-alpine htpasswd -nbB admin '<пароль>'` без змін, разом із `$` |
-| `DASHBOARD_HOST` | необов'язково, наприклад `traefik.zapys.example.com` (потрібен DNS-запис) |
-| `HTTP_PORT`, `HTTPS_PORT` | `8000`, `8443`, **лише якщо 80/443 на сервері зайняті nginx** (§2.5) |
+```bash
+umask 077; f=$(mktemp)
+cat > "$f" <<'EOF'
+ACME_EMAIL='you@example.com'
+DASHBOARD_AUTH='<вивід htpasswd без змін, разом із $>'
+DASHBOARD_HOST='traefik.zapys.example.com'
+HTTP_PORT='8000'
+HTTPS_PORT='8443'
+EOF
+"${EDITOR:-vi}" "$f"
+gcloud secrets create traefik-env --data-file="$f" --labels=scope=vps-infra && shred -u "$f"
+```
 
-### 1.3 Проєкт `zapys`: `.env` застосунку
+- `DASHBOARD_AUTH`: `docker run --rm httpd:2-alpine htpasswd -nbB admin '<пароль>'`. Одинарні лапки зберігають `$` буквально.
+- `DASHBOARD_HOST` необов'язковий (потрібен свій DNS-запис).
+- `HTTP_PORT`, `HTTPS_PORT` **лише якщо 80/443 тримає nginx** (§3.5), інакше рядки видалити.
 
-**New Project** → `zapys` (slug `zapys`), середовище `prod`, шлях `/`. Це вміст `/opt/apps/zapys/.env`. Кожен деплой рендерить його заново.
+**`.env` застосунку** (замість `zapys:prod`): секрет `zapys-env`, вміст `/opt/apps/zapys/.env`. Кожен деплой рендерить його заново. Формат той самий: один `KEY='value'` на рядок, без `export`, бо workflow ще й читає файл як shell (health URL).
+
+```bash
+umask 077; f=$(mktemp)
+cat > "$f" <<EOF
+APP_DOMAIN='zapys.example.com'
+API_PUBLIC_URL='https://zapys.example.com'
+POSTGRES_USER='zapys'
+POSTGRES_DB='zapys'
+POSTGRES_PASSWORD='$(openssl rand -hex 32)'
+REDIS_PASSWORD='$(openssl rand -hex 32)'
+API_OIDC_ISSUER_URL='https://accounts.google.com'
+API_OIDC_CLIENT_ID='<Client ID з §4.2>'
+API_OIDC_CLIENT_SECRET='<Client secret з §4.2>'
+API_LOG_LEVEL='info'
+EOF
+"${EDITOR:-vi}" "$f"          # вписати Client ID і secret
+gcloud secrets create zapys-env --data-file="$f" --labels=app=zapys && shred -u "$f"
+```
 
 | Ключ | Значення |
 |---|---|
 | `APP_DOMAIN` | `zapys.example.com`, без схеми |
-| `API_PUBLIC_URL` | `https://zapys.example.com`, без кінцевого `/` |
-| `POSTGRES_USER` | `zapys` |
-| `POSTGRES_DB` | `zapys` |
-| `POSTGRES_PASSWORD` | `openssl rand -hex 32` |
-| `REDIS_PASSWORD` | `openssl rand -hex 32` |
+| `API_PUBLIC_URL` | `https://zapys.example.com`, без кінцевого `/`; разом із `/api/auth/google/callback` дає redirect URI з §4.2 |
+| `POSTGRES_USER`, `POSTGRES_DB` | `zapys` |
+| `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | `openssl rand -hex 32` |
 | `API_OIDC_ISSUER_URL` | `https://accounts.google.com` |
-| `API_OIDC_CLIENT_ID` | з §1.4 |
-| `API_OIDC_CLIENT_SECRET` | з §1.4 |
+| `API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET` | з §4.2. Без них API не стартує |
 | `API_LOG_LEVEL` | `info` |
 
 Необов'язкові: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово `3`).
@@ -100,95 +284,79 @@ Organization → **Access Control → Machine Identities → Create**:
 - `WEB_ENVIRONMENT`: він уже `production` у compose;
 - `API_OIDC_BACKCHANNEL_URL`, `ZAPYS_NAME`, `PROXY_NETWORK`.
 
-Паролі hex, бо вони потрапляють в URL підключення. Після першого деплою база вже ініціалізована, і зміна `POSTGRES_PASSWORD` в Infisical сама пароль у базі не змінить (ротація: `bostud/deploys` docs/infisical.md).
+Паролі hex, бо вони потрапляють в URL підключення. Після першого деплою база вже ініціалізована, і нова версія `POSTGRES_PASSWORD` у `zapys-env` сама пароль у базі не змінить (ротація: `bostud/deploys` docs).
 
-### 1.4 Google OAuth client
+Зміна будь-якого значення пізніше означає нову версію секрету; деплой бере `latest`:
+```bash
+umask 077; f=$(mktemp)
+gcloud secrets versions access latest --secret=zapys-env > "$f" && "${EDITOR:-vi}" "$f"
+gcloud secrets versions add zapys-env --data-file="$f" && shred -u "$f"
+```
+Старі версії після успішного деплою варто знищувати (`gcloud secrets versions destroy <N> --secret=zapys-env`), лишаючи попередню для відкату: оплата йде за кількість активних версій.
 
-Повна інструкція в [deployment.md](deployment.md#вхід-через-google). Коротко: Google Cloud Console → OAuth consent screen (*External*) → Credentials → OAuth client ID (*Web application*), Authorized redirect URI рівно `https://zapys.example.com/api/auth/google/callback`. Client ID і secret записати в `zapys:prod` (§1.3). Без них API не стартує.
-
-### 1.5 Доступ identity до проєктів
-
-- [ ] `vps-infra` → **Access Control → Machine Identities → Add** → `github-actions`, роль **Viewer**.
-- [ ] `zapys` → те саме, **Viewer**.
-
-Без доступу до `vps-infra` деплой зупиниться на першому вході в Infisical з `403`.
-
-## 2. VPS
-
-### 2.1 DNS
-
-- [ ] A-запис `zapys.example.com` → `<IP>`. Якщо на сервері є IPv6, ще й AAAA.
-- [ ] Перевірка: `dig +short zapys.example.com` дає `<IP>`.
-
-### 2.2 Docker і користувач `deploy`
+### 4.5 Доступ до секретів
 
 ```bash
-docker --version && docker compose version || curl -fsSL https://get.docker.com | sudo sh
-id deploy || { sudo adduser --disabled-password --gecos "" deploy && sudo usermod -aG docker deploy; }
-sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-echo "<вміст ~/.ssh/vps-deploy.pub>" | sudo tee -a /home/deploy/.ssh/authorized_keys
-sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys && sudo chmod 600 /home/deploy/.ssh/authorized_keys
+POOL="principalSet://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github"
+SUBJ="principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/subject"
+
+# Доступ до сервера: будь-який деплой із bostud/deploys
+for s in vps-ssh-host vps-ssh-user vps-ssh-key vps-ssh-known-hosts ghcr-read-token; do
+  gcloud secrets add-iam-policy-binding "$s" --role=roles/secretmanager.secretAccessor --member="$POOL/*"
+done
+
+# Traefik: лише workflow server у самому bostud/deploys
+gcloud secrets add-iam-policy-binding traefik-env --role=roles/secretmanager.secretAccessor \
+  --member="$POOL/attribute.repository/bostud/deploys"
+
+# .env zapys: лише job-и zapys в environment production
+gcloud secrets add-iam-policy-binding zapys-env --role=roles/secretmanager.secretAccessor \
+  --member="$SUBJ/repo:bostud@25035960/zapys@1487626443:environment:production"
 ```
 
-Користувач `deploy` уже є на сервері з часів brands. Тоді додається лише новий публічний ключ.
+Роль видається на кожен секрет окремо, а не на весь project: інші застосунки на тому ж пулі не бачать `.env` zapys. Без цих прив'язок деплой зупиниться на першому читанні секрету з `PERMISSION_DENIED`.
 
-Перевірка зі своєї машини, тим самим ключем, що лежить в Infisical:
-```bash
-ssh -i ~/.ssh/vps-deploy deploy@<IP> 'docker ps --format "{{.Names}}" | head -3'
-```
-
-### 2.3 Firewall
-
-```bash
-sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable && sudo ufw status
-```
-
-### 2.4 Bootstrap і каталог zapys
-
-З локальної копії `deploys`:
-```bash
-scp ~/projects/personal/deploys/server/bootstrap.sh <you>@<IP>:/tmp/
-ssh <you>@<IP> 'sudo bash /tmp/bootstrap.sh deploy && sudo install -d -o deploy -g deploy /opt/apps/zapys'
-```
-Має вивести `bootstrap: OK`. Скрипт створює `/opt/traefik`, `/opt/deploys/bin`, `/opt/apps` і Docker-мережу `proxy`, а друга команда створює `/opt/apps/zapys`. Повторний запуск нічого не ламає.
-
-### 2.5 Хто тримає 80/443
+### 4.6 Перевірка
 
 ```bash
-sudo ss -tlnp '( sport = :80 or sport = :443 )'
+gcloud secrets list --format='table(name,labels)'                 # 7 секретів
+gcloud secrets get-iam-policy zapys-env --format='value(bindings.members)'
+gcloud secrets versions access latest --secret=zapys-env | cut -d= -f1   # лише ключі
 ```
 
-- **Порожньо:** Traefik стане на 80/443 сам. `HTTP_PORT`/`HTTPS_PORT` в `vps-infra:/traefik` не задавати, §4 пропустити.
-- **nginx** (зараз так, бо на ньому brands і eventhub): Traefik піде на 8000/8443 (`HTTP_PORT`/`HTTPS_PORT` у §1.2), а nginx пересилатиме домен zapys на Traefik (§4). brands і eventhub лишаються на nginx, поки не настане їхня черга ([`bostud/deploys` docs/rollout.md](https://github.com/bostud/deploys/blob/main/docs/rollout.md)). Перевірити, що 8000/8443 вільні: `sudo ss -tlnp '( sport = :8000 or sport = :8443 )'` нічого не виводить.
+## 5. `bostud/deploys`
 
-## 3. `bostud/deploys`
-
-### 3.1 Identity ID у workflows
+### 5.1 WIF provider у workflows
 
 ```bash
 cd ~/projects/personal/deploys
-sed -i 's/^  INFISICAL_IDENTITY_ID: ""/  INFISICAL_IDENTITY_ID: "<Identity ID з §1.1>"/' .github/workflows/{deploy,build-push,server}.yml
-grep -n 'INFISICAL_IDENTITY_ID:' .github/workflows/*.yml      # три рядки з id
-git commit -am "Set the Infisical identity" && git tag -f v1
+PROVIDER='projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/github-actions'
+sed -i -e "s|^  GCP_WORKLOAD_IDENTITY_PROVIDER: \"\"|  GCP_WORKLOAD_IDENTITY_PROVIDER: \"$PROVIDER\"|" \
+       -e 's|^  GCP_PROJECT_ID: ""|  GCP_PROJECT_ID: "<PROJECT_ID>"|' \
+  .github/workflows/{deploy,build-push,server}.yml
+grep -nE 'GCP_(WORKLOAD_IDENTITY_PROVIDER|PROJECT_ID):' .github/workflows/*.yml   # шість рядків зі значеннями
+git commit -am "Read secrets from Google Secret Manager" && git tag -f v2
 ```
 
-### 3.2 Push
+Обидва значення не є секретами: без токена з потрібними claims (§4.3) вони нічого не дають.
+
+### 5.2 Push
 
 ```bash
-git push origin main && git push -f origin v1
+git push origin main && git push -f origin v2
 ```
 
-Push змінює `server.yml`, тому workflow **server** запуститься сам і поставить Traefik. Він спирається на §1 і §2, тож пушити варто лише після них. Якщо запуск упав, його можна повторити: Actions → server → Re-run.
+Push змінює `server.yml`, тому workflow **server** запуститься сам і поставить Traefik, прочитавши `vps-ssh-*` і `traefik-env`. Він спирається на §3 і §4, тож пушити варто лише після них. Якщо запуск упав, його можна повторити: Actions → server → Re-run. Тег `v1` (Infisical) лишається для застосунків, які ще не перейшли.
 
-### 3.3 Публічний репозиторій
+### 5.3 Публічний репозиторій
 
 zapys публічний, а публічний репозиторій не може викликати workflows приватного. Тому:
-- [ ] github.com/bostud/deploys → Settings → General → Danger Zone → **Change visibility → Public**.
+- [ ] github.com/bostud/deploys → Settings → General → Danger Zone → **Change visibility → Public** (якщо ще приватний).
 - [ ] `curl -s -o /dev/null -w '%{http_code}\n' https://api.github.com/repos/bostud/deploys` дає `200`.
 
-Секретів у репозиторії немає. Чужий workflow, що викличе `bostud/deploys/...@v1`, отримає від Infisical `403`, бо його `repository_owner_id` не `25035960`.
+Секретів у репозиторії немає. Чужий workflow, що викличе `bostud/deploys/...@v2`, отримає відмову від Google STS, бо його `repository_owner_id` не `25035960`.
 
-### 3.4 Traefik на сервері
+### 5.4 Traefik на сервері
 
 - [ ] Actions → **server**: останній запуск зелений. Якщо його не було, Run workflow.
 - [ ] На сервері:
@@ -198,7 +366,7 @@ zapys публічний, а публічний репозиторій не мо
   docker network inspect proxy --format '{{range .Containers}}{{.Name}} {{end}}'   # є traefik
   ```
 
-## 4. Міст nginx → Traefik (лише якщо 80/443 тримає nginx)
+## 6. Міст nginx → Traefik (лише якщо 80/443 тримає nginx)
 
 nginx приймає `zapys.example.com` і передає запити Traefik. Traefik отримує власний сертифікат через пересланий HTTP-01 challenge, тому після переходу Traefik на 80/443 міст просто видаляється.
 
@@ -258,24 +426,24 @@ sudo nginx -t && sudo systemctl reload nginx
 
 Перевірка до деплою zapys: `curl -sI https://zapys.example.com` дає `404` від Traefik, бо маршруту zapys ще немає. Сертифікат при цьому від certbot.
 
-Коли Traefik переходить на 80/443 (`bostud/deploys` docs/rollout.md §6), видалити міст і сертифікат:
+Коли Traefik переходить на 80/443 (`bostud/deploys` docs/rollout.md §6), видалити міст і сертифікат, а з `traefik-env` прибрати `HTTP_PORT`/`HTTPS_PORT`:
 ```bash
 sudo rm /etc/nginx/sites-enabled/zapys.conf /etc/nginx/sites-available/zapys.conf
 sudo certbot delete --cert-name zapys.example.com
 ```
 
-## 5. zapys на GitHub
+## 7. zapys на GitHub
 
 - [ ] Гілка `develop` існує (`git ls-remote --heads origin develop`). Якщо її немає, створити з `main`.
-- [ ] Settings → Environments → **New environment** `production` → Deployment branches and tags → **Selected branches**: `develop`, `main`.
+- [ ] Settings → Environments → **New environment** `production` → Deployment branches and tags → **Selected branches**: `develop`, `main`. Назва environment входить у `sub` токена, тож вона має бути саме `production`, інакше `zapys-env` не прочитається (§4.5).
 - [ ] Settings → Secrets and variables → Actions: нічого не додавати. Старі `VPS_SSH_*` і змінну `APP_DOMAIN` новий деплой не читає; видалити їх після першого успішного запуску.
-- [ ] Гілки:
-  1. push `feature/traefik-deploy`;
-  2. PR у `develop`. Гілка відгалужена від `feature/manual-deploy`, тому PR містить обидві зміни;
-  3. перед злиттям заархівувати OpenSpec-зміни `manual-deploy` і `traefik-edge` (`openspec archive`), щоб `openspec/specs/` описував те, що буде розгорнуто;
+- [ ] Гілка з переходом на `@v2`:
+  1. push гілки;
+  2. PR у `develop`;
+  3. перед злиттям заархівувати відповідні OpenSpec-зміни (`openspec archive`), щоб `openspec/specs/` описував те, що буде розгорнуто;
   4. CI зелений, злити.
 
-## 6. Перше розгортання
+## 8. Перше розгортання
 
 **Actions → deploy-manual → Run workflow**, *Use workflow from* = `develop`.
 
@@ -285,12 +453,12 @@ sudo certbot delete --cert-name zapys.example.com
 | `ci` | усі перевірки PR | зелений |
 | `publish` | збирає `ghcr.io/bostud/zapys-api:<sha>` і `zapys-web:<sha>` | перший раз кілька хвилин |
 | `deploy / validate inputs` | SHA і registry | |
-| `deploy / deploy zapys → VPS` | вхід в Infisical (`vps-infra:/deploy`, `zapys:prod`), копіює файли в `/opt/apps/zapys`, запускає `deploy.sh` | у лозі `==> volumes`, `==> pull …`, `==> postgres and redis`, `==> backup database`, `==> migrate`, `==> start release <sha>`, `==> deployed <sha>`; далі health `https://zapys.example.com/api/readyz` = `200` |
+| `deploy / deploy zapys → VPS` | вхід у Google Cloud через WIF, читає `vps-ssh-*`, `ghcr-read-token` і `zapys-env`, копіює файли в `/opt/apps/zapys`, запускає `deploy.sh` | у лозі `==> volumes`, `==> pull …`, `==> postgres and redis`, `==> backup database`, `==> migrate`, `==> start release <sha>`, `==> deployed <sha>`; далі health `https://zapys.example.com/api/readyz` = `200` |
 | `smoke` | `make test-e2e-http` проти домену | зелений |
 
 Перший деплой теж робить дамп ще порожньої бази. Це нормально.
 
-## 7. Перевірка
+## 9. Перевірка
 
 Зі своєї машини:
 ```bash
@@ -298,7 +466,11 @@ curl -s https://zapys.example.com/api/readyz              # 200 і JSON з пе�
 curl -sI http://zapys.example.com | head -1               # 301/308 на https
 curl -s -o /dev/null -w '%{http_code}\n' https://zapys.example.com/   # 200, web
 ```
-У браузері: `https://zapys.example.com` → **Увійти через Google** → портал.
+
+Вхід через Google, у вікні інкогніто:
+1. `https://zapys.example.com` → **Увійти через Google**.
+2. Google показує екран згоди з назвою `zapys` і доменом `example.com`, без попередження «Google hasn't verified this app».
+3. Після вибору акаунта відкривається портал. Сесія переживає перезавантаження сторінки.
 
 На сервері:
 ```bash
@@ -312,26 +484,34 @@ docker volume ls | grep zapys   # zapys-postgres-data, zapys-redis-data
 
 Сертифікат Traefik: `docker compose -f /opt/traefik/compose.yaml logs traefik | grep -i zapys` не повинен містити помилок ACME. Без мосту видавцем сертифіката має бути Let's Encrypt: `curl -vI https://zapys.example.com 2>&1 | grep issuer`.
 
-## 8. Якщо не вийшло
+Якщо раніше вже був налаштований Infisical для zapys, після успішного деплою видалити в ньому проєкт `zapys`, а machine identity `github-actions` і `vps-infra` лишити, поки ними користуються застосунки на `@v1`.
+
+## 10. Якщо не вийшло
 
 | Симптом | Причина | Що робити |
 |---|---|---|
-| `workflow was not found` / `... is not allowed to be used` у `publish` або `deploy` | `bostud/deploys` приватний або тег `v1` не на GitHub | §3.2–3.3 |
-| `INFISICAL_IDENTITY_ID is empty` | Identity ID не вписано або `v1` вказує на старий коміт | §3.1–3.2 |
-| `403` на «Server access» або «App settings» | identity не додана в проєкт, або subject/audience/claims не збігаються | §1.5; таблиця claims у §1.1; справжній токен покаже [actions-oidc-debugger](https://github.com/github/actions-oidc-debugger) |
-| `not set in Infisical vps-infra:/deploy: …` | бракує ключів | §1.2, шлях саме `/deploy`, середовище `prod` |
-| `Permission denied (publickey)` | публічний ключ не в `authorized_keys` або `VPS_SSH_KEY` вставлено неповністю | §2.2; ключ разом із рядками BEGIN/END |
-| `Host key verification failed` | `VPS_SSH_KNOWN_HOSTS` від іншого хоста | §1.2, повторити `ssh-keyscan` |
-| `/opt/apps/zapys does not exist` | | §2.4 |
-| `unauthorized` / `denied` під час `pull` | `GHCR_READ_TOKEN` відсутній або без `read:packages` | §1.2 |
-| `api` unhealthy, деплой червоний на `start` | у `.env` бракує обов'язкової змінної | `$dc logs --tail 50 api` назве її; дописати в `zapys:prod` і перезапустити |
-| health `404` | Traefik не бачить контейнерів zapys або запит іде не туди | `docker network inspect proxy` (є `zapys-api-1`, `zapys-web-1`?); `dig`; §4 |
-| health `502` | міст nginx шле не на той порт або Traefik не працює | §3.4, `HTTPS_PORT=8443` у `vps-infra:/traefik` |
-| `/sign-in?error=failed` | redirect URI у Google не збігається з `API_PUBLIC_URL` | §1.4 |
+| `workflow was not found` / `... is not allowed to be used` у `publish` або `deploy` | `bostud/deploys` приватний або тег `v2` не на GitHub | §5.2–5.3 |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER is empty` | provider не вписано або `v2` вказує на старий коміт | §5.1–5.2 |
+| `The given credential is rejected by the attribute condition` | токен не від workflow `bostud/deploys` або інший `repository_owner_id` | умова в §4.3; справжній токен покаже [actions-oidc-debugger](https://github.com/github/actions-oidc-debugger) |
+| `The audience in ID Token ... does not match the expected audience` | workflow передає власну audience | прибрати `audience` з кроку `google-github-actions/auth` або додати її в allowed audiences provider-а |
+| `invalid_target` | помилка в назві provider-а, наприклад id project замість номера | §4.3, у назві має бути `<PROJECT_NUMBER>` |
+| `PERMISSION_DENIED: Permission 'secretmanager.versions.access' denied` | немає прив'язки на секрет, або `sub` не збігається (environment не `production`, інший репозиторій) | §4.5, `gcloud secrets get-iam-policy <секрет>`; §7 |
+| `Secret Manager API has not been used in project` | API не ввімкнено або project без billing | §4.1 |
+| `NOT_FOUND: Secret [...] not found` | назва секрету або `GCP_PROJECT_ID` не збігаються | §4.4, §5.1 |
+| `Permission denied (publickey)` | публічний ключ не в `authorized_keys` або `vps-ssh-key` записано неповністю | §3.2; ключ разом із рядками BEGIN/END |
+| `Host key verification failed` | `vps-ssh-known-hosts` від іншого хоста | §4.4, нова версія з `ssh-keyscan` |
+| `/opt/apps/zapys does not exist` | | §3.4 |
+| `unauthorized` / `denied` під час `pull` | `ghcr-read-token` відсутній або без `read:packages` | §4.4 |
+| `api` unhealthy, деплой червоний на `start` | у `zapys-env` бракує обов'язкової змінної або значення без лапок | `$dc logs --tail 50 api` назве її; нова версія `zapys-env` (§4.4), запустити ще раз |
+| health `404` | Traefik не бачить контейнерів zapys або запит іде не туди | `docker network inspect proxy` (є `zapys-api-1`, `zapys-web-1`?); `dig`; §6 |
+| health `502` | міст nginx шле не на той порт або Traefik не працює | §5.4, `HTTPS_PORT='8443'` у `traefik-env` |
+| Google: `Error 400: redirect_uri_mismatch` | redirect URI у client-і не збігається з `API_PUBLIC_URL` + `/api/auth/google/callback` | §4.2 п. 4 |
+| Google: `Error 403: access_denied`, застосунок «has not completed the Google verification process» | застосунок у статусі *Testing* | §4.2 п. 2, **Publish app** |
+| `/sign-in?error=failed` | невірний client secret або redirect URI | `$dc logs api`; §4.2; новий secret у client-і → нова версія `zapys-env` |
 
 Невдалий деплой не чіпає працюючу версію і дані. Виправити причину й запустити **deploy-manual** ще раз.
 
 ## Далі
 
 - Релізи, відкат, бекапи, відновлення: [deployment.md](deployment.md).
-- Перехід Traefik на 80/443 разом із brands і eventhub: `bostud/deploys` [docs/rollout.md](https://github.com/bostud/deploys/blob/main/docs/rollout.md). Після нього прибрати міст (§4).
+- Перехід Traefik на 80/443 разом із brands і eventhub: `bostud/deploys` [docs/rollout.md](https://github.com/bostud/deploys/blob/main/docs/rollout.md). Після нього прибрати міст (§6).

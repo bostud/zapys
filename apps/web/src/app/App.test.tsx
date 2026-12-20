@@ -179,3 +179,16 @@ describe('App addresses', () => {
     expect(screen.getByRole('link', { name: 'На головну' })).toHaveAttribute('href', '/')
   })
 })
+
+// theme-preference spec «Вибір теми»: the theme button is in the header with
+// and without a session.
+describe('App theme button', () => {
+  it.each([
+    ['signed out, on the sign-in page', signedOut, '/'],
+    ['signed in, in the workspace', signedIn, '/service'],
+  ])('is in the header %s', async (_, authApi, path) => {
+    renderApp({ authApi }, path)
+    const header = screen.getByRole('banner')
+    expect(await within(header).findByRole('button', { name: 'Тема' })).toBeInTheDocument()
+  })
+})

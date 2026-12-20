@@ -94,7 +94,7 @@ main {
   padding: var(--space-4) var(--space-5);
   border-left: 4px solid var(--color-danger);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
 }
 .config-error__detail {
   font-family: ui-monospace, monospace;
@@ -103,6 +103,61 @@ main {
 }
 
 /* ---------- User menu ---------- */
+/* Theme button and its menu, right of the header before the user menu. */
+.theme-menu {
+  position: relative;
+  margin-left: auto;
+}
+.theme-menu + .user-menu {
+  margin-left: 0;
+}
+.theme-menu__button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--color-text);
+}
+.theme-menu__icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.theme-menu__list {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 13rem;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+.theme-menu__list button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+}
+.theme-menu__list button:hover,
+.theme-menu__list button:focus-visible {
+  background: var(--color-primary-soft);
+}
+.theme-menu__list [aria-checked='true'] {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+.theme-menu__list [aria-checked='true']::after {
+  content: '✓';
+  margin-left: auto;
+}
 .user-menu {
   margin-left: auto;
   display: flex;
@@ -180,7 +235,7 @@ main {
   position: relative;
   padding: var(--space-4) var(--space-4) var(--space-4) 4.25rem;
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .steps__item::before {
@@ -216,7 +271,7 @@ main {
   margin: 12vh auto 0;
   padding: var(--space-6) var(--space-5);
   border-radius: var(--radius-tile);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
   text-align: center;
 }
@@ -257,7 +312,7 @@ main {
   margin-top: var(--space-4);
   padding: var(--space-5) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .org-form label {
@@ -507,7 +562,7 @@ main {
   margin-top: var(--space-4);
   padding: var(--space-5) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
   text-align: center;
   color: var(--color-muted);
@@ -567,7 +622,7 @@ main {
   padding: var(--space-1) 0;
   margin: 0;
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .people-list:empty {
@@ -807,7 +862,7 @@ main {
   margin-bottom: var(--space-3);
   padding: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .tabs a {
@@ -842,7 +897,7 @@ main {
 .calendar-toolbar__views {
   padding: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .calendar-toolbar__views button {
@@ -1038,7 +1093,7 @@ main {
   margin-bottom: var(--space-3);
   padding: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .comparison__modes button {
@@ -1093,7 +1148,7 @@ main {
 .values > div {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .values dt {
@@ -1164,6 +1219,234 @@ main {
 .home__head h2 {
   margin: 0;
   font-size: 1.75rem;
+}
+
+/* Today's records with the «Зараз» marker, above the summary. */
+.agenda {
+  margin-bottom: var(--space-4);
+}
+.agenda__title {
+  margin: 0 0 var(--space-3);
+  font-size: 1.1rem;
+}
+.agenda__title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: inherit;
+  text-decoration: none;
+}
+.agenda__title a::after {
+  content: '›';
+  margin-left: var(--space-2);
+  color: var(--color-muted);
+}
+.agenda__note {
+  margin: 0;
+  color: var(--color-muted);
+}
+.agenda__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agenda__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.agenda__row:last-child {
+  border-bottom: 0;
+}
+.agenda__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.agenda__time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.agenda__who {
+  font-weight: 600;
+}
+.agenda__what {
+  color: var(--color-muted);
+}
+/* Past: the text is muted, the «Завершено» badge stays readable. */
+.agenda__row--past .agenda__time,
+.agenda__row--past .agenda__who,
+.agenda__row--past .agenda__what {
+  opacity: 0.55;
+}
+.agenda__row--cancelled .agenda__time,
+.agenda__row--cancelled .agenda__who,
+.agenda__row--cancelled .agenda__what {
+  color: var(--color-cancelled-text);
+  text-decoration: line-through;
+}
+.agenda__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.badge--done {
+  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+  color: var(--color-success);
+}
+.agenda__row .field-error,
+.agenda__move {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.agenda__move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+}
+.agenda__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.agenda__field label {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+.agenda__move .field-error {
+  flex-basis: 100%;
+}
+.agenda__move-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.agenda__now {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-danger);
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.agenda__now::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-danger);
+}
+@media (max-width: 479px) {
+  .agenda__row {
+    grid-template-columns: 1fr;
+  }
+  /* Three actions on a record in progress still fit a 360 px row; wrap if not. */
+  .agenda__actions {
+    flex-wrap: wrap;
+  }
+  .agenda__actions button {
+    flex: 1 1 auto;
+    padding: 0 var(--space-3);
+  }
+}
+
+/* Summary of the chosen period above the tiles; the period list stays
+   outside the link to the calendar. */
+.summary {
+  margin-bottom: var(--space-4);
+  padding: 0;
+}
+.summary__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) 0;
+}
+.summary__title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.summary__range {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+.summary__period {
+  min-height: var(--tap);
+  padding: 0 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+}
+.summary__body {
+  display: block;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-radius: var(--radius-card);
+  color: inherit;
+  text-decoration: none;
+}
+.summary__body:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.summary__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.summary__stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.summary__stat dt {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+.summary__stat dd {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.summary__stat dd span + span {
+  color: var(--color-muted);
+  font-weight: 600;
+}
+.summary--stale .summary__stats {
+  opacity: 0.55;
+}
+@media (max-width: 479px) {
+  .summary__stats {
+    grid-template-columns: 1fr;
+  }
+  .summary__stat {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .summary__stat dd {
+    align-items: flex-end;
+    text-align: right;
+  }
 }
 @media (max-width: 479px) {
   /* Phones: only the avatar; the name stays available to screen readers. */

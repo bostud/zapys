@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import type { ComparisonQuery } from '../application/ports'
 import type { CalendarRecord, RecordInput } from '../domain/record'
+import type { SummaryPeriod } from '../domain/summary'
 import { fetchCalendarApi as api } from '../infrastructure/fetchCalendarApi'
 
 export const calendarKeys = {
@@ -14,6 +15,7 @@ export const calendarKeys = {
   records: ['calendar', 'records'] as const,
   range: (from: string, to: string) => ['calendar', 'records', from, to] as const,
   comparison: (q: ComparisonQuery) => ['calendar', 'comparison', q] as const,
+  summary: (period: SummaryPeriod) => ['calendar', 'summary', period] as const,
 }
 
 /** Records of the visible range; the previous range stays shown while the next loads. */
@@ -88,6 +90,19 @@ export function useComparison(q: ComparisonQuery) {
   return useQuery({
     queryKey: calendarKeys.comparison(q),
     queryFn: () => api.comparison(q),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * Summary of the current day, week or month; under calendarKeys.all, so
+ * record changes refresh it. The previous period stays shown while the next
+ * one loads.
+ */
+export function useCalendarSummary(period: SummaryPeriod) {
+  return useQuery({
+    queryKey: calendarKeys.summary(period),
+    queryFn: () => api.summary(period),
     placeholderData: keepPreviousData,
   })
 }

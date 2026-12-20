@@ -23,6 +23,10 @@ type MemRepo struct {
 	AskedA, AskedB domain.Range
 	Stats          map[domain.PersonID]app.VisitStats
 	Usage          map[domain.ServiceID]app.Usage
+	// Canned summary, and the range and moment Summary was asked for.
+	Sum      domain.Summary
+	SumRange domain.Range
+	SumNow   time.Time
 }
 
 // NewMemRepo returns an empty repository.
@@ -91,6 +95,11 @@ func (r *MemRepo) ServiceUsage(context.Context, domain.OrgID, []domain.ServiceID
 func (r *MemRepo) Aggregate(_ context.Context, _ domain.OrgID, a, b domain.Range) (app.Aggregates, error) {
 	r.AskedA, r.AskedB = a, b
 	return r.Aggregates, nil
+}
+
+func (r *MemRepo) Summary(_ context.Context, _ domain.OrgID, rg domain.Range, now time.Time) (domain.Summary, error) {
+	r.SumRange, r.SumNow = rg, now
+	return r.Sum, nil
 }
 
 // Person is a person of People.

@@ -124,3 +124,28 @@ func TestRecord_End(t *testing.T) {
 		t.Fatalf("ends at %v", r.EndsAt())
 	}
 }
+
+// calendar-summary spec «Завершений і майбутній запис»: finished once its end
+// has passed; a record in progress is still upcoming.
+func TestRecord_IsFinished(t *testing.T) {
+	at := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
+	rec := func(s domain.Status) domain.Record {
+		return domain.Record{Status: s, Details: domain.Details{StartsAt: at, Duration: 60}}
+	}
+	cases := []struct {
+		name     string
+		r        domain.Record
+		now      time.Time
+		finished bool
+	}{
+		{"in progress", rec(domain.Scheduled), at.Add(30 * time.Minute), false},
+		{"just ended", rec(domain.Scheduled), at.Add(time.Hour), true},
+		{"not started", rec(domain.Scheduled), at.Add(-time.Minute), false},
+		{"cancelled after its end", rec(domain.Cancelled), at.Add(2 * time.Hour), false},
+	}
+	for _, tc := range cases {
+		if got := tc.r.IsFinished(tc.now); got != tc.finished {
+			t.Errorf("%s: IsFinished = %v", tc.name, got)
+		}
+	}
+}

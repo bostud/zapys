@@ -1,6 +1,9 @@
 /* Design tokens (design-system spec). Colour values mirror
-   src/shared/ui/palette.ts; tokens.test.ts keeps them in step. */
+   src/shared/ui/palette.ts; tokens.test.ts keeps them in step. The dark theme
+   applies under <html data-theme="dark">, set before the first paint by the
+   script in index.html (dark-theme design D1, D2). */
 :root {
+  color-scheme: light;
   --color-bg: #f3f4f6;
   --color-surface: #ffffff;
   --color-border: #e3e6ea;
@@ -34,6 +37,11 @@
   --event-7-bg: #e2f1ca;
   --event-7-edge: #6e9f2a;
 
+  /* Page and card backgrounds; plain colours here, a gradient and see-through
+     cards in the dark theme. */
+  --page-bg: var(--color-bg);
+  --card-bg: var(--color-surface);
+
   --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   --radius-sm: 10px;
@@ -56,4 +64,54 @@
   --tap: 44px;
   --nav-height: 4rem;
   --sidebar-width: 15rem;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #141827;
+  --color-bg-from: #0b1f1c;
+  --color-bg-to: #1a1030;
+  --color-surface: #1e1830;
+  --color-border: #342c4a;
+  --color-text: #eceaf4;
+  --color-muted: #a9a3bf;
+  --color-primary: #3dbea2;
+  --color-primary-soft: #173b36;
+  --color-on-primary: #0b1f1c;
+  --color-accent: #f5a524;
+  --color-on-accent: #1f2933;
+  --color-danger: #f97066;
+  --color-on-danger: #2a0e0b;
+  --color-success: #4ade80;
+  --color-cancelled-bg: #2c2840;
+  --color-cancelled-text: #b7b1c9;
+
+  --event-0-bg: #123a2e;
+  --event-0-edge: #3fbf8a;
+  --event-1-bg: #16304f;
+  --event-1-edge: #5b9bf0;
+  --event-2-bg: #2a2150;
+  --event-2-edge: #9d85f2;
+  --event-3-bg: #3d2716;
+  --event-3-edge: #f0954d;
+  --event-4-bg: #3f1c2a;
+  --event-4-edge: #ec6a8f;
+  --event-5-bg: #3a3112;
+  --event-5-edge: #e0b93a;
+  --event-6-bg: #11393b;
+  --event-6-edge: #3cc3c8;
+  --event-7-bg: #26361a;
+  --event-7-edge: #93c452;
+
+  --page-bg: linear-gradient(135deg, var(--color-bg-from), var(--color-bg-to));
+  --card-bg: var(--color-surface);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 16px rgb(0 0 0 / 25%);
+  --shadow-raised: 0 8px 28px rgb(0 0 0 / 45%);
+}
+
+/* See-through cards let the gradient show; without color-mix they stay solid. */
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  :root[data-theme='dark'] {
+    --card-bg: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  }
 }

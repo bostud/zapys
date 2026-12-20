@@ -1,10 +1,11 @@
-/* Base element styles on top of the tokens: light theme only. */
+/* Base element styles on top of the tokens, for both themes; color-scheme
+   comes from tokens.css. */
 :root {
-  color-scheme: light;
   font-family: var(--font-sans);
   font-feature-settings: 'cv11', 'ss01';
   color: var(--color-text);
-  background: var(--color-bg);
+  /* A plain colour in the light theme, the green-to-purple gradient in the dark. */
+  background: var(--page-bg) fixed;
   -webkit-text-size-adjust: 100%;
 }
 *,
