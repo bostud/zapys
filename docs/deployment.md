@@ -2,15 +2,18 @@
 
 Застосунок працює на одному DigitalOcean VPS як compose-проєкт `zapys` поруч з іншими застосунками. Спільна інфраструктура сервера описана в репозиторії [`bostud/deploys`](https://github.com/bostud/deploys):
 - **Traefik** тримає 80/443, сам отримує сертифікати Let's Encrypt і маршрутизує запити за Docker labels з `deploy/compose.yaml`;
-- **Infisical** зберігає доступ до сервера (`vps-infra:/deploy`) і `.env` застосунку (`zapys:prod`);
-- **reusable workflows** `build-push.yml@v1` і `deploy.yml@v1`.
+- **reusable workflows** `build-push.yml@v2` і `deploy.yml@v2`.
 
-Розгортання запускається лише вручну з гілки `develop` або `main`: GitHub Actions перевіряє коміт, публікує образи в GHCR з тегом SHA коміту, рендерить `.env` з Infisical і через SSH запускає на сервері `deploy.sh`. Перед міграціями `deploy.sh` робить дамп бази.
+Секрети лежать у **Google Secret Manager** (project `<PROJECT_ID>`): доступ до сервера (`vps-ssh-*`, `ghcr-read-token`) і `.env` застосунку (`zapys-env`). GitHub Actions читає їх без ключів: OIDC-токен job-а обмінюється на федеративний токен Google через Workload Identity Federation (пул `github`, provider `github-actions`). У тому ж project живе OAuth client для [входу через Google](#вхід-через-google).
+
+> **Цільова схема.** Розділи про Secret Manager описують стан після переходу `bostud/deploys` на `v2` і zapys `.github/workflows/deploy.yml` на `@v2` ([first-deploy.md](first-deploy.md), на початку). Поки цих змін немає, workflows читають секрети з Infisical.
+
+Розгортання запускається лише вручну з гілки `develop` або `main`: GitHub Actions перевіряє коміт, публікує образи в GHCR з тегом SHA коміту, рендерить `.env` із секрету `zapys-env` і через SSH запускає на сервері `deploy.sh`. Перед міграціями `deploy.sh` робить дамп бази.
 
 ```mermaid
 flowchart LR
     OP[Оператор] -->|Run workflow: develop або main| GH[GitHub Actions]
-    GH -->|OIDC| INF[(Infisical)]
+    GH -->|OIDC → WIF| SM[(Google Secret Manager)]
     GH -->|push образів :sha| GHCR[(ghcr.io)]
     GH -->|ssh: deploy.sh registry sha| VPS
     subgraph VPS
@@ -21,11 +24,13 @@ flowchart LR
       T --> O[інші застосунки]
     end
     U[Користувач] -->|HTTPS| T
+    U -->|Увійти через Google| G[accounts.google.com]
+    G -->|callback| A
 ```
 
 | Шлях на сервері | Що містить | Хто змінює |
 |---|---|---|
-| `/opt/apps/zapys/.env` | налаштування й секрети застосунку з Infisical `zapys:prod` | CI при кожному розгортанні (попередній → `.env.prev`) |
+| `/opt/apps/zapys/.env` | налаштування й секрети застосунку із секрету `zapys-env` (версія `latest`) | CI при кожному розгортанні (попередній → `.env.prev`) |
 | `/opt/apps/zapys/compose.yaml` | копія `deploy/compose.yaml` | CI при кожному розгортанні |
 | `/opt/apps/zapys/deploy.sh` | копія `deploy/remote/deploy.sh` | CI при кожному розгортанні |
 | `/opt/apps/zapys/.deploy.env` | `IMAGE_REGISTRY`, `IMAGE_TAG` версії, що працює | `deploy.sh` після успіху |
@@ -37,26 +42,34 @@ flowchart LR
 
 ## Одноразове налаштування
 
-Покроково від порожнього Infisical до першого релізу, разом із VPS і `bostud/deploys`: [first-deploy.md](first-deploy.md). Нижче короткий перелік.
+Покроково від порожнього Google Cloud project до першого релізу, разом із VPS і `bostud/deploys`: [first-deploy.md](first-deploy.md). Нижче короткий перелік.
 
-1. Сервер підготовлено за `bostud/deploys` [docs/server-setup.md](https://github.com/bostud/deploys/blob/main/docs/server-setup.md): Docker, користувач `deploy`, мережа `proxy`, Traefik.
+1. Сервер підготовлено за `bostud/deploys` [docs/server-setup.md](https://github.com/bostud/deploys/blob/main/docs/server-setup.md): Docker, користувач `deploy` у групі `docker` з ключем CI в `authorized_keys`, мережа `proxy`, Traefik.
 2. DNS: A-запис (і AAAA, якщо є IPv6) домену застосунку, що вказує на VPS.
 3. Каталог застосунку:
    ```bash
    sudo install -d -o deploy -g deploy /opt/apps/zapys
    ```
-4. Infisical, проєкт `zapys` (slug `zapys`), середовище `prod`, за зразком серверної частини `.env.example`:
+4. Google Cloud project `<PROJECT_ID>` з увімкненим Secret Manager і Workload Identity Federation ([first-deploy.md §4](first-deploy.md#4-google-cloud)). Секрет `zapys-env` у форматі `.env`, один `KEY='value'` на рядок (одинарні лапки, без `export`), за зразком серверної частини `.env.example`:
    - `APP_DOMAIN`: домен без схеми, наприклад `zapys.example.com`;
    - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_PASSWORD`. Паролі генеруються як `openssl rand -hex 32`, бо вони вставляються в URL підключення і мають бути URL-безпечними;
    - `API_LOG_LEVEL=info`;
    - вхід: `API_PUBLIC_URL=https://<домен>`, `API_OIDC_ISSUER_URL=https://accounts.google.com`, `API_OIDC_CLIENT_ID` і `API_OIDC_CLIENT_SECRET` з OAuth client (див. [Вхід через Google](#вхід-через-google)). `API_OIDC_BACKCHANNEL_URL` не задавати;
    - за потреби: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово 3);
    - `ZAPYS_NAME`, `PROXY_NETWORK` і `WEB_ENVIRONMENT` не задавати;
-   - Access Control → machine identity `github-actions` з роллю Viewer ([docs/infisical.md](https://github.com/bostud/deploys/blob/main/docs/infisical.md)).
+   - доступ: роль `roles/secretmanager.secretAccessor` на `zapys-env` лише для `principal://…/workloadIdentityPools/github/subject/repo:bostud@25035960/zapys@1487626443:environment:production`, тобто для job-ів zapys в environment `production`.
 
    Якщо обов'язкової змінної немає, API не стартує, і розгортання стає червоним на очікуванні healthcheck.
 
-   Зміна `POSTGRES_PASSWORD` чи `REDIS_PASSWORD` в Infisical не змінює пароль уже створеної бази. Порядок ротації описано в `bostud/deploys` docs/infisical.md.
+   Значення змінюються новою версією секрету, деплой бере `latest`:
+   ```bash
+   umask 077; f=$(mktemp)
+   gcloud secrets versions access latest --secret=zapys-env > "$f" && "${EDITOR:-vi}" "$f"
+   gcloud secrets versions add zapys-env --data-file="$f" && shred -u "$f"
+   ```
+   Нова версія діє з наступного розгортання. Старі версії варто знищувати (`gcloud secrets versions destroy <N> --secret=zapys-env`), лишаючи попередню для відкату.
+
+   Нове значення `POSTGRES_PASSWORD` чи `REDIS_PASSWORD` у `zapys-env` не змінює пароль уже створеної бази. Для Postgres спершу змініть пароль у самій базі (`ALTER USER`), потім додайте версію секрету й розгорніть. Redis бере пароль із `--requirepass` лише під час створення контейнера, а `deploy.sh` контейнер, що вже працює, не перестворює. Тому ротацію `REDIS_PASSWORD` треба робити вручну, у вікні обслуговування.
 
 TLS налаштовувати не треба. Traefik отримує сертифікат для `APP_DOMAIN` під час першого запиту після розгортання.
 
@@ -64,11 +77,15 @@ TLS налаштовувати не треба. Traefik отримує серт�
 
 Портал входить через OpenID Connect. Локально й у CI замість Google працює mock-провайдер (сервіс `oidc` у `compose.yaml`), а на VPS використовується Google.
 
-1. **Google Cloud Console → APIs & Services → OAuth consent screen.** Тип *External*, назва застосунку, email підтримки, scopes `openid`, `email`, `profile` (нечутливі, перевірка Google не потрібна). Поки застосунок у статусі *Testing*, увійти можуть лише додані тестові користувачі. Для відкритої реєстрації переведіть його в *In production*.
-2. **Credentials → Create credentials → OAuth client ID**, тип *Web application*.
+OAuth client створюється в тому самому Google Cloud project `<PROJECT_ID>`, що й секрети. Google Cloud Console → **Google Auth Platform**:
+
+1. **Branding:** назва `zapys`, email підтримки, Authorized domains: домен застосунку. Без логотипа, інакше Google вимагає перевірку бренду.
+2. **Audience:** тип *External* → **Publish app**. Поки застосунок у статусі *Testing*, увійти можуть лише додані тестові користувачі.
+3. **Data Access:** scopes `openid`, `email`, `profile` (нечутливі, перевірка Google не потрібна).
+4. **Clients → Create client**, тип *Web application*.
    - *Authorized JavaScript origins* не потрібні, бо вхід іде через редирект сервера.
    - *Authorized redirect URIs*: рівно `<API_PUBLIC_URL>/api/auth/google/callback`, наприклад `https://zapys.example.com/api/auth/google/callback`.
-3. Client ID і client secret записати в Infisical `zapys:prod` (`API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET`). Секрет зберігається лише в Infisical і в `.env` на сервері, у GitHub він не потрібен.
+5. Client ID і client secret записати в `zapys-env` (`API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET`) новою версією секрету. Client secret Google показує лише під час створення. Він зберігається лише в Secret Manager і в `.env` на сервері, у GitHub він не потрібен.
 
 | Змінна | На VPS |
 |---|---|
@@ -80,13 +97,15 @@ TLS налаштовувати не треба. Traefik отримує серт�
 
 Сесії зберігаються в Redis під ключами `identity:session:*` і переживають розгортання. Щоб примусово розлогінити всіх, видаліть ці ключі (`redis-cli --scan --pattern 'identity:session:*'` + `del`). Зміна client secret діючих сесій не анулює.
 
-Якщо після розгортання вхід завершується `/sign-in?error=failed`, перевірте в `docker compose logs api`, чи redirect URI у Google точно збігається з `API_PUBLIC_URL` + `/api/auth/google/callback`.
+Ротація client secret: у client-і **Add secret** → нова версія `zapys-env` з новим секретом → розгортання → у client-і вимкнути й видалити старий секрет.
+
+Якщо після розгортання вхід завершується `/sign-in?error=failed` або Google показує `redirect_uri_mismatch`, перевірте в `docker compose logs api`, чи redirect URI у Google точно збігається з `API_PUBLIC_URL` + `/api/auth/google/callback`. `Error 403: access_denied` з повідомленням про неперевірений застосунок означає, що він досі в статусі *Testing*.
 
 ## Налаштування GitHub
 
 1. Створити гілку `develop` з `main`.
-2. Секрети й змінні репозиторію **не потрібні**. Доступ до сервера і `.env` workflow читає з Infisical через OIDC (`bostud/deploys` docs/infisical.md). zapys публічний, а публічний репозиторій не може викликати workflows приватного. Тому `bostud/deploys` публічний. Claims токена і налаштування identity для zapys описано в `bostud/deploys` docs/rollout.md §1.2.1.
-3. Environments → `production` → Deployment branches: лише `develop` і `main`.
+2. Секрети й змінні репозиторію **не потрібні**. Доступ до сервера і `.env` workflow читає з Google Secret Manager через Workload Identity Federation. Provider пропускає лише токени, де `repository_owner_id` = `25035960` і `job_workflow_ref` указує на workflow із `bostud/deploys`; claims токена zapys описано в [first-deploy.md §4.3](first-deploy.md#43-workload-identity-federation-для-github-actions). zapys публічний, а публічний репозиторій не може викликати workflows приватного. Тому `bostud/deploys` публічний.
+3. Environments → `production` → Deployment branches: лише `develop` і `main`. Назва environment входить у `sub` токена, від якого залежить доступ до `zapys-env`, тож перейменувати environment без зміни прив'язки в Secret Manager не можна.
 4. **Settings → Rules (branch protection)** для `develop` і `main`:
    - заборонити прямий push, зміни лише через pull request;
    - обов'язкові перевірки з `ci`: `api (lint, unit, integration, archtest)`, `web (lint, typecheck, unit, build)`, `images (build only)` (обидва варіанти matrix), `deploy (lint, script test)`, `e2e (go-api-tester + Playwright)`.
@@ -104,7 +123,7 @@ sequenceDiagram
     GH->>GH: guard: гілка develop або main
     GH->>GH: ci: усі перевірки
     GH->>GH: publish :sha (якщо образів ще немає)
-    GH->>GH: Infisical (OIDC): доступ до сервера, .env
+    GH->>GH: OIDC → Workload Identity Federation → Secret Manager: доступ до сервера, .env
     GH->>S: compose.yaml, deploy.sh, .env
     GH->>S: ssh: deploy.sh ghcr.io/<owner> <sha>
     S->>S: pull → дамп бази → migrate → up --wait
@@ -117,10 +136,11 @@ sequenceDiagram
 
 1. `guard`: запуск з іншої гілки завершується помилкою до збирання й до звернення до сервера.
 2. `ci`: ті самі перевірки, що й на pull request.
-3. `publish` (`bostud/deploys` `build-push.yml@v1`): образи `zapys-api:<sha>` і `zapys-web:<sha>` збираються й публікуються в GHCR. Якщо вони вже є (повторний запуск того самого коміту), збирання пропускається.
-4. `deploy` (`bostud/deploys` `deploy.yml@v1`):
-   - читає з Infisical доступ до сервера; якщо бракує `VPS_SSH_*`, помилка називає відсутні;
-   - рендерить `.env` з `zapys:prod`;
+3. `publish` (`bostud/deploys` `build-push.yml@v2`): образи `zapys-api:<sha>` і `zapys-web:<sha>` збираються й публікуються в GHCR. Якщо вони вже є (повторний запуск того самого коміту), збирання пропускається.
+4. `deploy` (`bostud/deploys` `deploy.yml@v2`):
+   - входить у Google Cloud через Workload Identity Federation;
+   - читає доступ до сервера (`vps-ssh-host`, `vps-ssh-user`, `vps-ssh-key`, `vps-ssh-known-hosts`, `ghcr-read-token`); якщо секрету немає або доступ заборонено, помилка називає секрет;
+   - рендерить `.env` з останньої версії `zapys-env`;
    - копіює `compose.yaml`, `deploy.sh` і `.env` у `/opt/apps/zapys` (попередній `.env` → `.env.prev`);
    - запускає `deploy.sh`:
    1. завантажує образи (помилка реєстру нічого не змінює);
@@ -170,7 +190,7 @@ $dc start api web
 - `make lint-deploy`: actionlint для workflow, shellcheck для скриптів, `docker compose config` для `deploy/compose.yaml` і перевірка labels Traefik (роутери, мережа `proxy`, жодних портів на хості, бази поза `proxy`).
 - `make test-deploy`: запускає `deploy.sh` на імітації сервера в Docker (локальний реєстр, тимчасовий каталог замість `/opt/apps/zapys`, Traefik у тестовій мережі `proxy`). Перевіряються:
   - дамп перед міграціями і зупинка при невдалому дампі;
-  - ротація (типово 3, значення в одинарних лапках, як їх пише Infisical);
+  - ротація (типово 3, значення в одинарних лапках, як вони записані в `zapys-env`);
   - збереження даних після повторного розгортання й `down -v`;
   - відсутність портів на хості, недоторканність сусідніх контейнерів;
   - маршрутизація Traefik `/api/` → api, решта → web, HTTP → HTTPS.
