@@ -123,4 +123,25 @@ describe('AuthGate when the connection returns', () => {
     })
     expect(await screen.findByText('вміст для Олена Коваль на /service/people')).toBeInTheDocument()
   })
+
+  it('notices the connection returning right as the offline state appears', async () => {
+    let calls = 0
+    server.use(
+      http.get(apiUrl('/api/me'), () =>
+        ++calls === 1 ? HttpResponse.error() : HttpResponse.json(olena),
+      ),
+    )
+    // Fire "online" in the same task that shows the offline state, before
+    // React would get to run passive effects (as on a slow CI runner).
+    const observer = new MutationObserver(() => {
+      if (!screen.queryByText("Немає з'єднання")) return
+      observer.disconnect()
+      window.dispatchEvent(new Event('online'))
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    renderAt('/service/people')
+
+    expect(await screen.findByText('вміст для Олена Коваль на /service/people')).toBeInTheDocument()
+    observer.disconnect()
+  })
 })
