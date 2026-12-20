@@ -24,6 +24,12 @@ grep -q '^      env-secret: zapys-env$' "$wf" || fail "$wf must pass env-secret:
 if grep -n 'infisical-' "$wf"; then fail "$wf must not pass infisical-* inputs"; fi
 grep -q 'uses: bostud/deploys/.github/workflows/build-push.yml@v2$' .github/workflows/deploy-manual.yml \
   || fail "deploy-manual.yml must call bostud/deploys/.github/workflows/build-push.yml@v2"
+# Image tags are full commit SHAs: 64 hex in this SHA-256 repository, 40 in a
+# SHA-1 one. deploy/remote/deploy.sh checks the same pattern (make test-deploy).
+sha_re='^([0-9a-f]{40}|[0-9a-f]{64})$'
+for f in .github/workflows/deploy.yml .github/workflows/rollback.yml deploy/remote/deploy.sh; do
+  grep -qF "=~ $sha_re ]]" "$f" || fail "$f must accept a full commit SHA with $sha_re"
+done
 
 step "shellcheck (deploy/**/*.sh)"
 mapfile -t scripts < <(find deploy -name '*.sh' -type f | sort)

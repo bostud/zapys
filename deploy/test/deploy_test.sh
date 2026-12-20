@@ -20,7 +20,9 @@ NAME=zapys-deploytest                # compose project and volume prefix (never 
 REG_PORT="${REG_PORT:-5055}"
 REG="127.0.0.1:$REG_PORT/zapys"
 REG_CONTAINER="$NAME-registry"
-SHA_A="$(printf 'a%.0s' {1..40})"
+# This repository uses SHA-256 object IDs (64 hex); SHA-1 IDs (40 hex) are
+# accepted too, so the two releases use one of each.
+SHA_A="$(printf 'a%.0s' {1..64})"
 SHA_B="$(printf 'b%.0s' {1..40})"
 PROXY_NET="$NAME-proxy"              # stands in for the server's shared "proxy" network
 DOMAIN=zapys.test
@@ -244,7 +246,7 @@ test_deploy_sh_starts_release_on_fresh_server() {
 
 test_deploy_sh_unknown_tag_changes_nothing() {
   deploy "$SHA_A"
-  local missing; missing="$(printf 'c%.0s' {1..40})"
+  local missing; missing="$(printf 'c%.0s' {1..64})"
   if deploy "$missing" >/dev/null 2>&1; then die "deploy of a missing tag succeeded"; fi
   assert_eq "$(deploy_env_tag)" "$SHA_A" ".deploy.env tag after failed deploy"
   assert_eq "$(running_tag)" "$SHA_A" "running api tag after failed deploy"
@@ -252,7 +254,11 @@ test_deploy_sh_unknown_tag_changes_nothing() {
 }
 
 test_deploy_sh_rejects_invalid_arguments() {
-  if deploy "not-a-sha" >/dev/null 2>&1; then die "accepted a non-SHA tag"; fi
+  local bad
+  for bad in "not-a-sha" "$(printf 'a%.0s' {1..39})" "$(printf 'a%.0s' {1..63})" \
+    "$(printf 'a%.0s' {1..65})" "$(printf 'A%.0s' {1..64})"; do
+    if deploy "$bad" >/dev/null 2>&1; then die "accepted an invalid tag: $bad"; fi
+  done
   if "$srv/deploy.sh" >/dev/null 2>&1; then die "accepted no arguments"; fi
   [ ! -e "$srv/.deploy.env" ] || die ".deploy.env written for invalid arguments"
 }

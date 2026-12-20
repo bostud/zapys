@@ -34,7 +34,7 @@ jobs:
         env:
           SHA: ${{ inputs.sha }}
         run: |
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-char commit SHA"; exit 1; }
+          [[ "$SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { echo "::error::sha must be a full commit SHA (40 or 64 hex)"; exit 1; }
           registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           missing=()
           for app in api web; do

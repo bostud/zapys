@@ -15,7 +15,7 @@ on:
   workflow_call:
     inputs:
       image_tag:
-        description: Image tag to deploy (full commit SHA)
+        description: Image tag to deploy (full commit SHA, 64 hex in this SHA-256 repository)
         required: true
         type: string
       image_registry:
@@ -35,7 +35,7 @@ jobs:
           IMAGE_TAG: ${{ inputs.image_tag }}
           IMAGE_REGISTRY: ${{ inputs.image_registry }}
         run: |
-          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::image_tag must be a full commit SHA"; exit 1; }
+          [[ "$IMAGE_TAG" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { echo "::error::image_tag must be a full commit SHA (40 or 64 hex)"; exit 1; }
           [[ "$IMAGE_REGISTRY" =~ ^ghcr\.io/[a-z0-9._-]+$ ]] || { echo "::error::invalid image_registry"; exit 1; }
 
   deploy:

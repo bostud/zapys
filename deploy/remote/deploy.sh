@@ -16,11 +16,11 @@
 #   8. promote .deploy.env.next to .deploy.env, drop old zapys images
 set -euo pipefail
 
-usage() { echo "usage: $0 <registry> <40-char commit sha>" >&2; exit 2; }
+usage() { echo "usage: $0 <registry> <full commit sha: 40 or 64 hex>" >&2; exit 2; }
 [ "$#" -eq 2 ] || usage
 registry="$1"
 tag="$2"
-[[ "$tag" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid release sha: $tag" >&2; usage; }
+[[ "$tag" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { echo "invalid release sha: $tag" >&2; usage; }
 [[ "$registry" =~ ^[a-z0-9.:_/-]+$ ]] || { echo "invalid registry: $registry" >&2; usage; }
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

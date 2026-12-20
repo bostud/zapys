@@ -473,7 +473,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://zapys.example.com/   # 200, web
 cd /opt/apps/zapys
 dc='docker compose --env-file .env --env-file .deploy.env'
 $dc ps                       # postgres, redis, api, web: healthy; портів на хості немає
-cat .deploy.env              # IMAGE_TAG = SHA з GitHub
+cat .deploy.env              # IMAGE_TAG = повний SHA коміту з GitHub (64 hex, репозиторій на SHA-256)
 ls -l .env backups/          # .env -rw-------, один дамп
 docker volume ls | grep zapys   # zapys-postgres-data, zapys-redis-data
 ```
