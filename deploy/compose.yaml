@@ -1,7 +1,7 @@
 # The single environment on the VPS: /opt/apps/zapys/compose.yaml.
 # Copied by .github/workflows/deploy.yml and run by deploy/remote/deploy.sh as:
 #   docker compose --env-file .env --env-file .deploy.env <cmd>
-# .env        app settings and secrets, rendered from Infisical (zapys, prod) on every deploy
+# .env        app settings and secrets, from the Secret Manager secret zapys-env on every deploy
 # .deploy.env IMAGE_REGISTRY and IMAGE_TAG of the running release, written by deploy.sh
 # Isolation from other services on the VPS (container-runtime spec): own project
 # and internal network, no ports on the host. The shared Traefik (bostud/deploys)

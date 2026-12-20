@@ -2,11 +2,7 @@
 
 Покрокова інструкція від порожнього Google Cloud project до першого релізу zapys на VPS. Кроки йдуть по черзі, кожен спирається на попередні. Регулярні релізи, відкат, бекапи й діагностика описані в [deployment.md](deployment.md).
 
-> **Цільова схема.** Документ описує розгортання з **Google Secret Manager** замість Infisical. Перш ніж іти за ним, потрібні дві окремі зміни (кожна зі своєю OpenSpec-зміною):
-> - у `bostud/deploys` workflows `build-push.yml`, `deploy.yml` і `server.yml` читають секрети з Google Secret Manager (`google-github-actions/auth` + `gcloud secrets versions access`) і випущені під тегом `v2`;
-> - у zapys `.github/workflows/deploy.yml` викликає `bostud/deploys/...@v2` і передає `env-secret: zapys-env` замість `infisical-*`.
->
-> Назви змінних і inputs нижче (`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_PROJECT_ID`, `env-secret`) є контрактом, який мають реалізувати ці зміни.
+Секрети читає `bostud/deploys@v2` з **Google Secret Manager** (`google-github-actions/auth` + `gcloud secrets versions access`); zapys викликає його з `env-secret: zapys-env` ([ADR-0005](adr/0005-deploy-secrets-in-gcp-secret-manager.md)).
 
 ## Схема
 
@@ -57,7 +53,7 @@ flowchart LR
 - [ ] Домен для zapys і доступ до його DNS.
 - [ ] VPS: IP, SSH-доступ своїм користувачем із `sudo`, наявний користувач `deploy`.
 - [ ] Google-акаунт і billing account у Google Cloud (Secret Manager без billing не вмикається; для zapys витрати в межах безкоштовного ліміту або центів на місяць).
-- [ ] Локально: `~/projects/personal/deploys` зі зміною на Google Secret Manager (тег `v2` ще не на GitHub) і гілка zapys із переходом на `@v2`.
+- [ ] Локально: `~/projects/personal/deploys` з `main` на Secret Manager (тег `v2` і push — у §5) і гілка zapys `feature/gcp-secret-manager` з переходом на `@v2`.
 
 ## 1. Локальна машина
 
@@ -335,7 +331,7 @@ sed -i -e "s|^  GCP_WORKLOAD_IDENTITY_PROVIDER: \"\"|  GCP_WORKLOAD_IDENTITY_PRO
        -e 's|^  GCP_PROJECT_ID: ""|  GCP_PROJECT_ID: "<PROJECT_ID>"|' \
   .github/workflows/{deploy,build-push,server}.yml
 grep -nE 'GCP_(WORKLOAD_IDENTITY_PROVIDER|PROJECT_ID):' .github/workflows/*.yml   # шість рядків зі значеннями
-git commit -am "Read secrets from Google Secret Manager" && git tag -f v2
+git commit -am "Set the Google Cloud workload identity provider" && git tag v2
 ```
 
 Обидва значення не є секретами: без токена з потрібними claims (§4.3) вони нічого не дають.
@@ -445,12 +441,13 @@ sudo certbot delete --cert-name zapys.example.com
 
 ## 8. Перше розгортання
 
-**Actions → deploy-manual → Run workflow**, *Use workflow from* = `develop`.
+**Actions → deploy-manual → Run workflow**, *Use workflow from* = `develop`, прапорець **long_checks** увімкнути: перший запуск перевіряє все.
 
 | Job | Що робить | Що бачити |
 |---|---|---|
 | `guard` | дозволяє лише `develop`/`main` | `deploying from develop` |
-| `ci` | усі перевірки PR | зелений |
+| `ci` | швидкі перевірки: API, web, лінт розгортання (образи збирає `publish`) | зелений |
+| `long` | `checks-long`: e2e і тест `deploy.sh` (лише з `long_checks`) | зелений, ~7 хв |
 | `publish` | збирає `ghcr.io/bostud/zapys-api:<sha>` і `zapys-web:<sha>` | перший раз кілька хвилин |
 | `deploy / validate inputs` | SHA і registry | |
 | `deploy / deploy zapys → VPS` | вхід у Google Cloud через WIF, читає `vps-ssh-*`, `ghcr-read-token` і `zapys-env`, копіює файли в `/opt/apps/zapys`, запускає `deploy.sh` | у лозі `==> volumes`, `==> pull …`, `==> postgres and redis`, `==> backup database`, `==> migrate`, `==> start release <sha>`, `==> deployed <sha>`; далі health `https://zapys.example.com/api/readyz` = `200` |
@@ -477,7 +474,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://zapys.example.com/   # 200, web
 cd /opt/apps/zapys
 dc='docker compose --env-file .env --env-file .deploy.env'
 $dc ps                       # postgres, redis, api, web: healthy; портів на хості немає
-cat .deploy.env              # IMAGE_TAG = SHA з GitHub
+cat .deploy.env              # IMAGE_TAG = повний SHA коміту з GitHub (64 hex, репозиторій на SHA-256)
 ls -l .env backups/          # .env -rw-------, один дамп
 docker volume ls | grep zapys   # zapys-postgres-data, zapys-redis-data
 ```

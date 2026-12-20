@@ -6,8 +6,6 @@
 
 Секрети лежать у **Google Secret Manager** (project `<PROJECT_ID>`): доступ до сервера (`vps-ssh-*`, `ghcr-read-token`) і `.env` застосунку (`zapys-env`). GitHub Actions читає їх без ключів: OIDC-токен job-а обмінюється на федеративний токен Google через Workload Identity Federation (пул `github`, provider `github-actions`). У тому ж project живе OAuth client для [входу через Google](#вхід-через-google).
 
-> **Цільова схема.** Розділи про Secret Manager описують стан після переходу `bostud/deploys` на `v2` і zapys `.github/workflows/deploy.yml` на `@v2` ([first-deploy.md](first-deploy.md), на початку). Поки цих змін немає, workflows читають секрети з Infisical.
-
 Розгортання запускається лише вручну з гілки `develop` або `main`: GitHub Actions перевіряє коміт, публікує образи в GHCR з тегом SHA коміту, рендерить `.env` із секрету `zapys-env` і через SSH запускає на сервері `deploy.sh`. Перед міграціями `deploy.sh` робить дамп бази.
 
 ```mermaid
@@ -108,7 +106,9 @@ OAuth client створюється в тому самому Google Cloud projec
 3. Environments → `production` → Deployment branches: лише `develop` і `main`. Назва environment входить у `sub` токена, від якого залежить доступ до `zapys-env`, тож перейменувати environment без зміни прив'язки в Secret Manager не можна.
 4. **Settings → Rules (branch protection)** для `develop` і `main`:
    - заборонити прямий push, зміни лише через pull request;
-   - обов'язкові перевірки з `ci`: `api (lint, unit, integration, archtest)`, `web (lint, typecheck, unit, build)`, `images (build only)` (обидва варіанти matrix), `deploy (lint, script test)`, `e2e (go-api-tester + Playwright)`.
+   - обов'язкові перевірки з `ci`: `changes`, `api (lint, unit, integration, archtest)`, `web (lint, typecheck, unit, build)`, `image (api)`, `image (web)`, `deploy (lint, ci scripts)`.
+   - `changes` має бути в списку: на PR він визначає змінені частини (`deploy/ci/changed-areas.sh`), а решта jobs запускаються лише для своїх частин. Пропущений job GitHub вважає успішним, тож без `changes` у списку впалий `changes` пропустив би PR без перевірок.
+   - Довгі перевірки (`checks-long`: e2e і тест `deploy.sh`) не обов'язкові, бо запускаються лише вручну ([development.md](development.md#довгі-перевірки)).
 
 Обмеження «лише `develop` і `main`» перевіряє job `guard` у `deploy-manual`, а environment `production` повторює його на рівні GitHub.
 
@@ -121,7 +121,10 @@ sequenceDiagram
     participant S as VPS
     O->>GH: Actions → deploy-manual → Run workflow (develop або main)
     GH->>GH: guard: гілка develop або main
-    GH->>GH: ci: усі перевірки
+    GH->>GH: ci: усі швидкі перевірки, без окремого збирання образів
+    opt long_checks
+        GH->>GH: checks-long: e2e і тест deploy.sh
+    end
     GH->>GH: publish :sha (якщо образів ще немає)
     GH->>GH: OIDC → Workload Identity Federation → Secret Manager: доступ до сервера, .env
     GH->>S: compose.yaml, deploy.sh, .env
@@ -132,10 +135,12 @@ sequenceDiagram
 
 **Actions → deploy-manual → Run workflow**, у полі *Use workflow from* вибрати `develop` або `main`. Розгортається останній коміт вибраної гілки. Злиття pull request нічого не розгортає.
 
+Прапорець **long_checks** (типово вимкнений) додає довгі перевірки: e2e і тест `deploy.sh` на імітації сервера. Вони йдуть паралельно зі швидкими, і образи публікуються лише після успіху обох. Вмикайте його для першого розгортання і для релізу, де змінено auth, PWA, міграції або `deploy/`, якщо `checks-long` ще не запускали для цього коміту.
+
 Кроки:
 
 1. `guard`: запуск з іншої гілки завершується помилкою до збирання й до звернення до сервера.
-2. `ci`: ті самі перевірки, що й на pull request.
+2. `ci`: усі швидкі перевірки pull request (API, web, лінт розгортання) незалежно від змінених файлів, але без окремого збирання образів: їх збирає `publish`, і якщо збирання впаде, нічого не буде запушено. З `long_checks` паралельно йде `checks-long`.
 3. `publish` (`bostud/deploys` `build-push.yml@v2`): образи `zapys-api:<sha>` і `zapys-web:<sha>` збираються й публікуються в GHCR. Якщо вони вже є (повторний запуск того самого коміту), збирання пропускається.
 4. `deploy` (`bostud/deploys` `deploy.yml@v2`):
    - входить у Google Cloud через Workload Identity Federation;
@@ -197,7 +202,7 @@ $dc start api web
 
   Потрібен лише Docker; запускати не від root.
 
-Обидві цілі виконує job `deploy (lint, script test)` у `ci`.
+`make lint-deploy` разом із `make test-ci` (тести `deploy/ci/*.sh`) виконує job `deploy (lint, ci scripts)` у `ci`, коли PR змінює `deploy/`, `Makefile` або `.github/`. `make test-deploy` триває близько 7 хвилин, тому виконується лише в ручному `checks-long` (і в `deploy-manual` з `long_checks`).
 
 ## Діагностика
 

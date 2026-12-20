@@ -2,9 +2,10 @@
 # container-runtime specs). Called by deploy-manual.yml (after guard, CI and
 # publish) and rollback.yml (an existing tag, no build).
 #
-# The release itself is bostud/deploys' reusable deploy.yml: it reads server
-# access (vps-infra:/deploy) and the app .env (zapys:prod) from Infisical over
-# OIDC, copies compose.yaml, .env and deploy/remote/deploy.sh to
+# The release itself is bostud/deploys' reusable deploy.yml@v2: it reads server
+# access (vps-ssh-*, ghcr-read-token) and the app .env (secret zapys-env) from
+# Google Secret Manager through Workload Identity Federation, copies
+# compose.yaml, .env and deploy/remote/deploy.sh to
 # /opt/apps/zapys and runs deploy.sh there: backup, migrations, start
 # (docs/deployment.md). Traefik picks the new containers up by their labels.
 # Callers must grant `id-token: write`.
@@ -14,7 +15,7 @@ on:
   workflow_call:
     inputs:
       image_tag:
-        description: Image tag to deploy (full commit SHA)
+        description: Image tag to deploy (full commit SHA, 64 hex in this SHA-256 repository)
         required: true
         type: string
       image_registry:
@@ -34,12 +35,12 @@ jobs:
           IMAGE_TAG: ${{ inputs.image_tag }}
           IMAGE_REGISTRY: ${{ inputs.image_registry }}
         run: |
-          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::image_tag must be a full commit SHA"; exit 1; }
+          [[ "$IMAGE_TAG" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { echo "::error::image_tag must be a full commit SHA (40 or 64 hex)"; exit 1; }
           [[ "$IMAGE_REGISTRY" =~ ^ghcr\.io/[a-z0-9._-]+$ ]] || { echo "::error::invalid image_registry"; exit 1; }
 
   deploy:
     needs: validate
-    uses: bostud/deploys/.github/workflows/deploy.yml@v1
+    uses: bostud/deploys/.github/workflows/deploy.yml@v2
     permissions:
       contents: read
       id-token: write
@@ -50,9 +51,9 @@ jobs:
       image-tag: ${{ inputs.image_tag }}
       files: deploy/compose.yaml
       remote-script: deploy/remote/deploy.sh
-      infisical-project: zapys
-      infisical-env: prod
-      # deploy.yml@v1 polls it for 60s; APP_DOMAIN comes from Infisical.
+      # Granted only to this repository's production environment (docs/first-deploy.md §4.5).
+      env-secret: zapys-env
+      # deploy.yml@v2 polls it for 60s; APP_DOMAIN comes from zapys-env.
       health-url: https://${APP_DOMAIN}/api/readyz
 
   smoke:
