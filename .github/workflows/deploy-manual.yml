@@ -2,7 +2,7 @@
 # "Use workflow from" = develop or main. Deploys the latest commit of that branch:
 #   guard (develop|main only) → CI → publish images :sha (skipped if present) → deploy
 # Publishing and deploying use the shared workflows of bostud/deploys; server
-# access and .env come from Infisical, so this repository holds no secrets.
+# access and .env come from Google Secret Manager, so this repository holds no secrets.
 # Merging a pull request deploys nothing.
 name: deploy-manual
 
@@ -26,7 +26,7 @@ jobs:
 
   publish:
     needs: [guard, ci]
-    uses: bostud/deploys/.github/workflows/build-push.yml@v1
+    uses: bostud/deploys/.github/workflows/build-push.yml@v2
     permissions:
       contents: read
       packages: write

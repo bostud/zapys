@@ -18,4 +18,5 @@ Rules:
   - [0002](docs/adr/0002-hexagonal-architecture.md) hexagonal modules: `domain` → `app` (ports) → `adapters`, wired only in `internal/bootstrap`
   - [0003](docs/adr/0003-module-isolation.md) modules talk only through a module's facade package and own their Postgres schema / Redis key prefix
   - [0004](docs/adr/0004-env-config.md) all configuration from env, read only in `internal/config` (API) and `src/config.ts` (web)
+  - [0005](docs/adr/0005-deploy-secrets-in-gcp-secret-manager.md) deploy secrets in Google Secret Manager via Workload Identity Federation, read by `bostud/deploys@v2`
 - **Migrations are expand/contract.** Each migration must keep the previous release working (rollback redeploys old images without down-migrations); drop columns/tables only in a later release. One migration changes one module's schema.

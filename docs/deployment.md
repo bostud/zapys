@@ -6,8 +6,6 @@
 
 Секрети лежать у **Google Secret Manager** (project `<PROJECT_ID>`): доступ до сервера (`vps-ssh-*`, `ghcr-read-token`) і `.env` застосунку (`zapys-env`). GitHub Actions читає їх без ключів: OIDC-токен job-а обмінюється на федеративний токен Google через Workload Identity Federation (пул `github`, provider `github-actions`). У тому ж project живе OAuth client для [входу через Google](#вхід-через-google).
 
-> **Цільова схема.** Розділи про Secret Manager описують стан після переходу `bostud/deploys` на `v2` і zapys `.github/workflows/deploy.yml` на `@v2` ([first-deploy.md](first-deploy.md), на початку). Поки цих змін немає, workflows читають секрети з Infisical.
-
 Розгортання запускається лише вручну з гілки `develop` або `main`: GitHub Actions перевіряє коміт, публікує образи в GHCR з тегом SHA коміту, рендерить `.env` із секрету `zapys-env` і через SSH запускає на сервері `deploy.sh`. Перед міграціями `deploy.sh` робить дамп бази.
 
 ```mermaid
