@@ -94,7 +94,7 @@ main {
   padding: var(--space-4) var(--space-5);
   border-left: 4px solid var(--color-danger);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
 }
 .config-error__detail {
   font-family: ui-monospace, monospace;
@@ -103,6 +103,61 @@ main {
 }
 
 /* ---------- User menu ---------- */
+/* Theme button and its menu, right of the header before the user menu. */
+.theme-menu {
+  position: relative;
+  margin-left: auto;
+}
+.theme-menu + .user-menu {
+  margin-left: 0;
+}
+.theme-menu__button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--color-text);
+}
+.theme-menu__icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.theme-menu__list {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 13rem;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+.theme-menu__list button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+}
+.theme-menu__list button:hover,
+.theme-menu__list button:focus-visible {
+  background: var(--color-primary-soft);
+}
+.theme-menu__list [aria-checked='true'] {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+.theme-menu__list [aria-checked='true']::after {
+  content: '✓';
+  margin-left: auto;
+}
 .user-menu {
   margin-left: auto;
   display: flex;
@@ -180,7 +235,7 @@ main {
   position: relative;
   padding: var(--space-4) var(--space-4) var(--space-4) 4.25rem;
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .steps__item::before {
@@ -216,7 +271,7 @@ main {
   margin: 12vh auto 0;
   padding: var(--space-6) var(--space-5);
   border-radius: var(--radius-tile);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
   text-align: center;
 }
@@ -257,7 +312,7 @@ main {
   margin-top: var(--space-4);
   padding: var(--space-5) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .org-form label {
@@ -507,7 +562,7 @@ main {
   margin-top: var(--space-4);
   padding: var(--space-5) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
   text-align: center;
   color: var(--color-muted);
@@ -567,7 +622,7 @@ main {
   padding: var(--space-1) 0;
   margin: 0;
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .people-list:empty {
@@ -807,7 +862,7 @@ main {
   margin-bottom: var(--space-3);
   padding: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .tabs a {
@@ -842,7 +897,7 @@ main {
 .calendar-toolbar__views {
   padding: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .calendar-toolbar__views button {
@@ -1038,7 +1093,7 @@ main {
   margin-bottom: var(--space-3);
   padding: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .comparison__modes button {
@@ -1093,7 +1148,7 @@ main {
 .values > div {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--card-bg);
   box-shadow: var(--shadow-card);
 }
 .values dt {

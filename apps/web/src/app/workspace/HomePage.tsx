@@ -5,7 +5,6 @@ import { useServicesList } from '../../modules/services/ui/queries'
 import { useStorageList } from '../../modules/storage/ui/queries'
 import { servicePath } from '../../shared/routes'
 import { Fab } from '../../shared/ui/Fab'
-import { eventColors } from '../../shared/ui/palette'
 import { Tile } from '../../shared/ui/Tile'
 import { SettingsIcon } from './icons'
 import { PeriodSummary } from './PeriodSummary'
@@ -22,12 +21,12 @@ const tints: Record<string, { bg: string; ink: string }> = {
   services: tint(0),
   storage: tint(3),
   sales: tint(4),
-  settings: { bg: '#e8ebef', ink: '#4b5563' },
+  settings: { bg: 'var(--color-cancelled-bg)', ink: 'var(--color-cancelled-text)' },
 }
 
+// CSS variables rather than hex values, so the tints follow the theme.
 function tint(i: number) {
-  const c = eventColors[i]!
-  return { bg: c.bg, ink: c.edge }
+  return { bg: `var(--event-${i}-bg)`, ink: `var(--event-${i}-edge)` }
 }
 
 /**
