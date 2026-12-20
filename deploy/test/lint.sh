@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Static checks of the deployment files (`make lint-deploy`). Needs only Docker.
-#   ACTIONLINT_IMAGE, SHELLCHECK_IMAGE  pinned tool images (set by the Makefile)
+#   ACTIONLINT_IMAGE, SHELLCHECK_IMAGE, YQ_IMAGE  pinned tool images (set by the Makefile)
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 : "${ACTIONLINT_IMAGE:=rhysd/actionlint:1.7.12}"
 : "${SHELLCHECK_IMAGE:=koalaman/shellcheck:v0.12.0}"
+: "${YQ_IMAGE:=mikefarah/yq:4.55.1}"
 
 status=0
 step() { printf '\n== %s\n' "$1"; }
@@ -30,6 +31,27 @@ sha_re='^([0-9a-f]{40}|[0-9a-f]{64})$'
 for f in .github/workflows/deploy.yml .github/workflows/rollback.yml deploy/remote/deploy.sh; do
   grep -qF "=~ $sha_re ]]" "$f" || fail "$f must accept a full commit SHA with $sha_re"
 done
+
+step "CI contract (fast PR gate, long suites run manually)"
+# delivery-pipeline spec: a PR runs only the fast checks of the parts it
+# changes; e2e and the server deploy test run only by hand (checks-long.yml),
+# or in deploy-manual when the operator ticks long_checks.
+ci=.github/workflows/ci.yml long=.github/workflows/checks-long.yml dm=.github/workflows/deploy-manual.yml
+yq() { docker run --rm -i -v "$root:/repo:ro" -w /repo "$YQ_IMAGE" "$@"; }
+if grep -nE 'make test-(deploy|e2e)' "$ci"; then fail "$ci must not run the long suites (make test-deploy, make test-e2e)"; fi
+for want in 'make test-deploy' 'make test-e2e'; do
+  grep -q "run: $want" "$long" || fail "$long must run $want"
+done
+[ "$(yq '.concurrency."cancel-in-progress"' "$ci")" = "true" ] || fail "$ci must cancel the previous PR run (concurrency.cancel-in-progress)"
+grep -q 'deploy/ci/changed-areas.sh' "$ci" || fail "$ci must pick jobs with deploy/ci/changed-areas.sh"
+for app in api web; do
+  [ "$(yq ".jobs.image-$app.steps[] | select(.uses == \"docker/build-push-action*\") | .with.cache-from" "$ci")" = "type=gha,scope=zapys-$app" ] \
+    || fail "$ci job image-$app must share the zapys-$app build cache with publish"
+done
+grep -q 'make test-ci' "$ci" || fail "$ci must run make test-ci"
+[ "$(yq '.on.workflow_dispatch.inputs.long_checks.default' "$dm")" = "false" ] || fail "$dm must have input long_checks (default false)"
+[ "$(yq '.jobs.ci.with.images' "$dm")" = "false" ] || fail "$dm must skip the separate image build (ci with images: false)"
+[ "$(yq '.jobs.long.uses' "$dm")" = "./.github/workflows/checks-long.yml" ] || fail "$dm must run checks-long.yml when long_checks is set"
 
 step "shellcheck (deploy/**/*.sh)"
 mapfile -t scripts < <(find deploy -name '*.sh' -type f | sort)

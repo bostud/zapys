@@ -55,6 +55,7 @@
 | `make test-e2e-http` | HTTP e2e через go-api-tester (`e2e/http/*.yaml`) проти `E2E_APP_URL` |
 | `make lint-deploy` | actionlint, shellcheck, `docker compose config` і перевірка labels Traefik для файлів розгортання |
 | `make test-deploy` | Тести серверного `deploy.sh` на імітації VPS у Docker (не від root) |
+| `make test-ci` | Тести CI-скриптів `deploy/ci/*.sh` (лише bash і git, секунди) |
 | `make test-e2e-browser` | Браузерні сценарії PWA (Playwright): офлайн, кеш `/api/`, оновлення |
 | `make lint` | golangci-lint, ESLint, Prettier, typecheck |
 | `make migrate` | Застосувати міграції до локальної БД |
@@ -70,10 +71,33 @@ flowchart LR
 ```
 
 1. Розробник створює гілку `feature/<назва>` від `develop`.
-2. Відкриває PR у `develop`, де CI запускає всі перевірки. Злиття можливе лише при зеленому CI.
+2. Відкриває PR у `develop`. CI запускає швидкі перевірки тих частин, які PR змінює (див. [Перевірки в CI](#перевірки-в-ci)). Злиття можливе лише при зеленому CI.
 3. Реліз: PR `develop` → `main`.
 4. Злиття нічого не розгортає. Розгортання на VPS запускається вручну workflow `deploy-manual` з `develop` або `main` ([docs/deployment.md](deployment.md#розгортання)). Оточення одне, тож розгортання з `develop` теж іде на робочий сервер.
 5. Прямий push у `develop` і `main` заборонено.
+
+## Перевірки в CI
+
+На кожен PR workflow `ci` запускає лише швидкі перевірки й лише для змінених частин:
+
+| Змінено | Jobs |
+|---|---|
+| `apps/api/**` | `api (lint, unit, integration, archtest)`, `image (api)` |
+| `apps/web/**` | `web (lint, typecheck, unit, build)`, `image (web)` |
+| `deploy/**`, `Makefile` | `deploy (lint, ci scripts)` |
+| `.github/**` | усі |
+| лише `docs/`, `openspec/`, `*.md` | жодного, крім `changes` |
+
+Новий коміт у PR скасовує запуск для попереднього.
+
+### Довгі перевірки
+
+e2e (`make test-e2e`, 3–4 хв) і тест `deploy.sh` (`make test-deploy`, ~7 хв) автоматично не запускаються. Запуск: **Actions → checks-long → Run workflow**, гілка PR, потрібні набори. Посилання на зелений запуск додайте в PR, якщо зміна торкається:
+
+- e2e-сценаріїв (`e2e/`, `apps/web/e2e/`), auth, PWA (офлайн, кеш, оновлення) або взаємодії API і web;
+- `deploy/remote/`, `deploy/compose.yaml`, міграцій.
+
+`deploy-manual` запускає їх лише з прапорцем `long_checks` ([deployment.md](deployment.md#розгортання)).
 
 ## Правила
 
