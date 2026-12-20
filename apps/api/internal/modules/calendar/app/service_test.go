@@ -325,3 +325,21 @@ func TestVisitStatsAndUsageUseTheClock(t *testing.T) {
 		t.Fatalf("usage = %v %v", usage, err)
 	}
 }
+
+// The summary is counted at the service's clock for the asked range.
+func TestService_Summary(t *testing.T) {
+	w := newWorld(t)
+	week := domain.Range{From: time.Date(2026, 5, 11, 0, 0, 0, 0, kyiv), To: time.Date(2026, 5, 18, 0, 0, 0, 0, kyiv)}
+	w.repo.Sum = domain.Summary{Records: domain.Split{Finished: 2, Upcoming: 2}, People: domain.PeopleSplit{Finished: 2, Planned: 3}}
+
+	got, err := w.svc.Summary(ctx, orgA, week)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != w.repo.Sum {
+		t.Fatalf("summary = %+v", got)
+	}
+	if w.repo.SumRange != week || !w.repo.SumNow.Equal(now) {
+		t.Fatalf("asked range %+v at %v, want %+v at %v", w.repo.SumRange, w.repo.SumNow, week, now)
+	}
+}

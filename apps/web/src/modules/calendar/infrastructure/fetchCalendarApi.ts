@@ -2,6 +2,7 @@ import { apiFetch } from '../../../shared/api/client'
 import type { CalendarApi } from '../application/ports'
 import type { Comparison } from '../domain/comparison'
 import type { CalendarRecord } from '../domain/record'
+import type { CalendarSummary } from '../domain/summary'
 
 const record = (id: string) => `/api/calendar/records/${encodeURIComponent(id)}`
 
@@ -21,4 +22,6 @@ export const fetchCalendarApi: CalendarApi = {
     const qs = new URLSearchParams({ period, a, b, sameElapsed: String(sameElapsed) })
     return apiFetch<Comparison>(`/api/calendar/comparison?${qs}`)
   },
+  summary: (period) =>
+    apiFetch<CalendarSummary>(`/api/calendar/summary?${new URLSearchParams({ period })}`),
 }

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { ensureOrganization, signIn, waitForServiceWorkerControl } from './support'
+import { baseURL, ensureOrganization, signIn, waitForServiceWorkerControl } from './support'
 
 // Browser scenarios of the workspace spec: layout per viewport and the
 // offline state of a section.
@@ -67,6 +67,106 @@ test('the home page lists every module and the organization name leads back to i
   await page.getByRole('banner').getByTitle('На головну').click()
   await expect(page).toHaveURL(/\/service$/)
   await expect(page.getByRole('heading', { name: 'Головна' })).toBeVisible()
+})
+
+// home-dashboard spec: «Блок підсумку», «Вибір періоду підсумку», «Перехід з підсумку в календар».
+test('the home page summary switches to this month and leads to the month calendar', async ({
+  page,
+}) => {
+  await openWorkspace(page, '/service')
+  const summary = page.getByRole('region', { name: 'Підсумок' })
+  await expect(summary).toBeVisible()
+  for (const label of ['Записи', 'Послуги', 'Люди']) {
+    await expect(summary.getByText(label, { exact: true })).toBeVisible()
+  }
+  await expect(summary.getByText(/\d+ \/ \d+/)).toBeVisible()
+
+  const select = summary.getByRole('combobox', { name: 'Період підсумку' })
+  await expect(select).toHaveValue('week')
+  await select.selectOption({ label: 'Цей місяць' })
+  await expect(page).toHaveURL(/\/service\?period=month$/)
+  const month = new Intl.DateTimeFormat('uk', { month: 'long', year: 'numeric' })
+    .format(new Date())
+    .replace(/\s*р\.$/, '')
+  await expect(summary.getByText(month, { exact: true })).toBeVisible()
+
+  await summary.getByRole('link').click()
+  await expect(page).toHaveURL(/\/service\/calendar\?view=month&date=\d{4}-\d{2}-\d{2}$/)
+  await expect(page.getByRole('button', { name: 'Місяць' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+// home-dashboard spec: «Записи на сьогодні», «Скасування й відновлення запису з головної»,
+// «Перенесення запису з головної». The organization persists between runs, so
+// the record gets its own person and is deleted at the end.
+test('the home page lists today’s record above the summary; finish, cancel, restore, move to tomorrow', async ({
+  page,
+}) => {
+  await openWorkspace(page, '/service')
+  const origin = { Origin: new URL(baseURL).origin }
+  const tag = [...(Date.now().toString(36) + Math.random().toString(36).slice(2, 6))]
+    .map((c) => 'абвгдежзиклмнопрстуфхцчшщюяєії'[parseInt(c, 36) % 30])
+    .join('')
+  const person = `Сьогодні ${tag}`
+  const service = `Послуга ${tag}`
+  const p = await page.request.post('/api/people', {
+    headers: origin,
+    data: { fullName: person, phone: null, socialLinks: [], referredById: null },
+  })
+  expect(p.status()).toBe(201)
+  const s = await page.request.post('/api/services', {
+    headers: origin,
+    data: { name: service, price: 60000, durationMinutes: 60 },
+  })
+  expect(s.status()).toBe(201)
+  // Started 10 minutes ago: in progress, and still today unless run just after midnight.
+  const startsAt = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000)
+    .toISOString()
+    .replace('.000', '')
+  const r = await page.request.post('/api/calendar/records', {
+    headers: origin,
+    data: {
+      personId: ((await p.json()) as { id: string }).id,
+      serviceId: ((await s.json()) as { id: string }).id,
+      startsAt,
+    },
+  })
+  expect(r.status()).toBe(201)
+  const recordId = ((await r.json()) as { id: string }).id
+
+  try {
+    await page.reload()
+    const today = page.getByRole('region', { name: 'Сьогодні' })
+    const row = today.getByRole('listitem').filter({ hasText: person })
+    await expect(row).toBeVisible()
+    await expect(row.getByText(service)).toBeVisible()
+    const summary = (await page.getByRole('region', { name: 'Підсумок' }).boundingBox())!
+    expect((await today.boundingBox())!.y).toBeLessThan(summary.y)
+    await expect(row.getByText('Триває')).toBeVisible()
+
+    await row.getByRole('button', { name: new RegExp(`^Завершити запис .*${person}$`) }).click()
+    await expect(row.getByText('Завершено')).toBeVisible()
+    await expect(row.getByText('Триває')).toBeHidden()
+
+    await row.getByRole('button', { name: new RegExp(`^Скасувати запис .*${person}$`) }).click()
+    await expect(row.getByText('Скасовано')).toBeVisible()
+    await row.getByRole('button', { name: new RegExp(`^Відновити запис .*${person}$`) }).click()
+    await expect(row.getByText('Скасовано')).toBeHidden()
+
+    await row.getByRole('button', { name: new RegExp(`^Перенести запис .*${person}$`) }).click()
+    const form = row.getByRole('form')
+    const date = await form.getByLabel('Дата').inputValue()
+    const time = await form.getByLabel('Час').inputValue()
+    const [y, m, d] = date.split('-').map(Number)
+    const tomorrow = new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10)
+    await form.getByLabel('Дата').fill(tomorrow)
+    await form.getByRole('button', { name: 'Зберегти' }).click()
+    await expect(today.getByText(person)).toBeHidden()
+
+    await page.goto(`/service/calendar?view=day&date=${tomorrow}`)
+    await expect(page.getByRole('button', { name: `${time} ${person} · ${service}` })).toBeVisible()
+  } finally {
+    await page.request.delete(`/api/calendar/records/${recordId}`, { headers: origin })
+  }
 })
 
 test('a section offline shows "Немає з\'єднання", then loads when back online', async ({

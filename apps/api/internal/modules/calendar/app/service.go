@@ -245,6 +245,16 @@ func (s *Service) Compare(ctx context.Context, org domain.OrgID, a, b domain.Ran
 	return c, nil
 }
 
+// Summary splits the records starting in r into finished and upcoming at
+// the service's clock (calendar-summary spec).
+func (s *Service) Summary(ctx context.Context, org domain.OrgID, r domain.Range) (domain.Summary, error) {
+	sum, err := s.repo.Summary(ctx, org, r, s.now())
+	if err != nil {
+		return domain.Summary{}, fmt.Errorf("summary: %w", err)
+	}
+	return sum, nil
+}
+
 // VisitStats is the people activity source: visits per person.
 func (s *Service) VisitStats(ctx context.Context, org domain.OrgID, ids []domain.PersonID, loc *time.Location) (map[domain.PersonID]VisitStats, error) {
 	stats, err := s.repo.VisitStats(ctx, org, ids, s.now(), loc)

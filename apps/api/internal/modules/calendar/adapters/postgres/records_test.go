@@ -263,3 +263,61 @@ func TestRecords_TwoOrganizations(t *testing.T) {
 		t.Fatalf("aggregate sees B: %+v", agg)
 	}
 }
+
+// calendar-summary spec «Середина тижня»: Wednesday 12:00 of 11–17 May 2026.
+func TestRecords_Summary_MidWeek(t *testing.T) {
+	f := setup(t)
+	week := domain.Range{From: kt(2026, 5, 11, 0, 0), To: kt(2026, 5, 18, 0, 0)}
+	now := kt(2026, 5, 13, 12, 0)
+	marta, oksana := domain.PersonID(testinfra.NewUUID()), domain.PersonID(testinfra.NewUUID())
+	f.add(t, f.a, f.olena, f.man, kt(2026, 5, 11, 10, 0), 60000) // Mon, finished
+	f.add(t, f.a, f.iryna, f.ped, kt(2026, 5, 12, 10, 0), 40000) // Tue, finished
+	f.cancel(t, f.add(t, f.a, oksana, f.man, kt(2026, 5, 13, 9, 0), 60000))
+	f.add(t, f.a, marta, f.cut, kt(2026, 5, 14, 10, 0), 50000)   // Thu, upcoming
+	f.add(t, f.a, f.olena, f.man, kt(2026, 5, 15, 10, 0), 60000) // Fri, upcoming
+	// Outside the week, and another organization's record inside it.
+	f.add(t, f.a, oksana, f.man, week.From.Add(-time.Hour), 99900)
+	f.add(t, f.a, oksana, f.man, week.To, 99900)
+	f.add(t, f.b, oksana, f.man, kt(2026, 5, 12, 10, 0), 99900)
+
+	got, err := f.repo.Summary(ctx, f.a, week, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Summary{
+		Records: domain.Split{Finished: 2, Upcoming: 2},
+		Revenue: domain.Split{Finished: 100000, Upcoming: 110000},
+		People:  domain.PeopleSplit{Finished: 2, Planned: 3},
+	}
+	if got != want {
+		t.Fatalf("summary = %+v, want %+v", got, want)
+	}
+}
+
+// A record that ended exactly now is finished; one in progress is upcoming;
+// an empty period is all zeros.
+func TestRecords_Summary_Boundaries(t *testing.T) {
+	f := setup(t)
+	week := domain.Range{From: kt(2026, 5, 11, 0, 0), To: kt(2026, 5, 18, 0, 0)}
+	now := kt(2026, 5, 13, 12, 0)
+	f.add(t, f.a, f.olena, f.man, kt(2026, 5, 13, 11, 0), 10000)  // ends at 12:00
+	f.add(t, f.a, f.iryna, f.ped, kt(2026, 5, 13, 11, 30), 20000) // in progress
+
+	got, err := f.repo.Summary(ctx, f.a, week, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Summary{
+		Records: domain.Split{Finished: 1, Upcoming: 1},
+		Revenue: domain.Split{Finished: 10000, Upcoming: 20000},
+		People:  domain.PeopleSplit{Finished: 1, Planned: 2},
+	}
+	if got != want {
+		t.Fatalf("summary = %+v, want %+v", got, want)
+	}
+
+	empty, err := f.repo.Summary(ctx, f.a, domain.Range{From: week.To, To: week.To.AddDate(0, 0, 7)}, now)
+	if err != nil || empty != (domain.Summary{}) {
+		t.Fatalf("empty week = %+v %v", empty, err)
+	}
+}

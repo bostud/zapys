@@ -29,6 +29,9 @@ const columns = `id::text, organization_id::text, person_id::text, service_id::t
 // visit is the calendar spec's «Візит» in SQL (domain.Record.IsVisit).
 const visit = `status = 'scheduled' AND starts_at <= `
 
+// ends is a record's end (domain.Record.EndsAt) in SQL.
+const ends = `(starts_at + duration_minutes * interval '1 minute')`
+
 func (r *Records) Insert(ctx context.Context, org domain.OrgID, d domain.Details) (domain.Record, error) {
 	return one(r.pool.QueryRow(ctx, `
 		INSERT INTO calendar.records (organization_id, person_id, service_id, starts_at, duration_minutes, price_minor, note)
@@ -237,4 +240,25 @@ func one(row pgx.Row, op string) (domain.Record, error) {
 		return domain.Record{}, fmt.Errorf("%s: %w", op, err)
 	}
 	return rec, nil
+}
+
+// Summary counts a period's scheduled records in one pass; finished is
+// domain.Record.IsFinished: the end is not after now.
+func (r *Records) Summary(ctx context.Context, org domain.OrgID, rg domain.Range, now time.Time) (domain.Summary, error) {
+	var s domain.Summary
+	err := r.pool.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE `+ends+` <= $4),
+		       count(*) FILTER (WHERE `+ends+` > $4),
+		       coalesce(sum(price_minor) FILTER (WHERE `+ends+` <= $4), 0),
+		       coalesce(sum(price_minor) FILTER (WHERE `+ends+` > $4), 0),
+		       count(DISTINCT person_id) FILTER (WHERE `+ends+` <= $4),
+		       count(DISTINCT person_id)
+		  FROM calendar.records
+		 WHERE organization_id = $1 AND status = 'scheduled' AND starts_at >= $2 AND starts_at < $3`,
+		string(org), rg.From, rg.To, now,
+	).Scan(&s.Records.Finished, &s.Records.Upcoming, &s.Revenue.Finished, &s.Revenue.Upcoming, &s.People.Finished, &s.People.Planned)
+	if err != nil {
+		return domain.Summary{}, fmt.Errorf("summary: %w", err)
+	}
+	return s, nil
 }

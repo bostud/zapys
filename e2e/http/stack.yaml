@@ -141,6 +141,15 @@ tests:
     expected_result:
       status_code: 401
 
+  # calendar-summary: the counts need a session; they are covered by the Go suites.
+  - test_unique_name: "calendar-summary-anonymous"
+    name: "GET /api/calendar/summary without a session is 401"
+    api_address: "@APP/api/calendar/summary"
+    method: "GET"
+    depends_on: ["api-liveness"]
+    expected_result:
+      status_code: 401
+
   - test_unique_name: "services-anonymous"
     name: "GET /api/services without a session is 401"
     api_address: "@APP/api/services"

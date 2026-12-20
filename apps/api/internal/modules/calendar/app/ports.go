@@ -26,6 +26,9 @@ type Repository interface {
 	ServiceUsage(ctx context.Context, org domain.OrgID, ids []domain.ServiceID, r domain.Range, now time.Time) (map[domain.ServiceID]Usage, error)
 	// Aggregate sums the records of the two periods for the comparison.
 	Aggregate(ctx context.Context, org domain.OrgID, a, b domain.Range) (Aggregates, error)
+	// Summary splits the scheduled records starting in r into finished
+	// (domain.Record.IsFinished at now) and upcoming ones.
+	Summary(ctx context.Context, org domain.OrgID, r domain.Range, now time.Time) (domain.Summary, error)
 }
 
 // VisitStats is a person's visits: services, distinct days, the last one.
