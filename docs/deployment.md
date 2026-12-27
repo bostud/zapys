@@ -53,7 +53,7 @@ flowchart LR
    - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_PASSWORD`. Паролі генеруються як `openssl rand -hex 32`, бо вони вставляються в URL підключення і мають бути URL-безпечними;
    - `API_LOG_LEVEL=info`;
    - вхід: `API_PUBLIC_URL=https://<домен>`, `API_OIDC_ISSUER_URL=https://accounts.google.com`, `API_OIDC_CLIENT_ID` і `API_OIDC_CLIENT_SECRET` з OAuth client (див. [Вхід через Google](#вхід-через-google)). `API_OIDC_BACKCHANNEL_URL` не задавати;
-   - за потреби: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово 3);
+   - за потреби: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово 3), `WEB_GA_MEASUREMENT_ID` (див. [Google Analytics](#google-analytics); без нього аналітика вимкнена);
    - `ZAPYS_NAME`, `PROXY_NETWORK` і `WEB_ENVIRONMENT` не задавати;
    - доступ: роль `roles/secretmanager.secretAccessor` на `zapys-env` лише для `principal://…/workloadIdentityPools/github/subject/repo:bostud@25035960/zapys@1487626443:environment:production`, тобто для job-ів zapys в environment `production`.
 
@@ -98,6 +98,18 @@ OAuth client створюється в тому самому Google Cloud projec
 Ротація client secret: у client-і **Add secret** → нова версія `zapys-env` з новим секретом → розгортання → у client-і вимкнути й видалити старий секрет.
 
 Якщо після розгортання вхід завершується `/sign-in?error=failed` або Google показує `redirect_uri_mismatch`, перевірте в `docker compose logs api`, чи redirect URI у Google точно збігається з `API_PUBLIC_URL` + `/api/auth/google/callback`. `Error 403: access_denied` з повідомленням про неперевірений застосунок означає, що він досі в статусі *Testing*.
+
+## Google Analytics
+
+Аналітика необов'язкова: без `WEB_GA_MEASUREMENT_ID` портал не завантажує тег Google і нічого не надсилає. Що збирається і як працює згода, описано в специфікації `usage-analytics`.
+
+1. У [Google Analytics](https://analytics.google.com) створіть властивість GA4 і **веб-потік** для `https://<домен>`. Скопіюйте ідентифікатор вимірювання `G-…`.
+2. У налаштуваннях потоку **вимкніть Enhanced Measurement повністю**. Інакше GA сам надсилатиме пошук на сайті з текстом запиту (`?q=`), кліки й форми, а портал цього не дозволяє. Перегляди сторінок портал надсилає сам, з `:id` замість ідентифікаторів.
+3. У Admin → Data collection вимкніть **Google signals**. Портал теж передає `allow_google_signals: false`.
+4. Додайте нову версію `zapys-env` з рядком `WEB_GA_MEASUREMENT_ID='G-…'` (команди вище), запустіть розгортання. Контейнер web не стартує з ідентифікатором не у форматі `G-` + великі літери й цифри.
+5. Відкрийте портал, натисніть «Прийняти» в банері згоди й перевірте перегляд у **Reports → Realtime**.
+
+Вимкнути: прибрати рядок із `zapys-env` і розгорнути знову.
 
 ## Налаштування GitHub
 

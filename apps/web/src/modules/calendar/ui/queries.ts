@@ -9,6 +9,7 @@ import type { ComparisonQuery } from '../application/ports'
 import type { CalendarRecord, RecordInput } from '../domain/record'
 import type { SummaryPeriod } from '../domain/summary'
 import { fetchCalendarApi as api } from '../infrastructure/fetchCalendarApi'
+import { useAnalytics } from '../../analytics/ui/analyticsContext'
 
 export const calendarKeys = {
   all: ['calendar'] as const,
@@ -39,9 +40,13 @@ function invalidate(client: QueryClient) {
 
 export function useCreateRecord() {
   const client = useQueryClient()
+  const analytics = useAnalytics()
   return useMutation({
     mutationFn: (input: RecordInput) => api.create(input),
-    onSuccess: () => invalidate(client),
+    onSuccess: () => {
+      analytics.event('record_created')
+      return invalidate(client)
+    },
   })
 }
 

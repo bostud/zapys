@@ -1,8 +1,12 @@
-import { screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fakeAnalytics } from '../../../test/fakeAnalytics'
 import { apiUrl, server } from '../../../test/msw'
+import { AnalyticsProvider } from '../../analytics/ui/AnalyticsProvider'
+import type { OrganizationApi } from '../application/ports'
+import { CreateOrganizationForm } from './CreateOrganizationForm'
 import { olena, renderWorkspace, studio } from './testKit'
 
 function withoutOrganization() {
@@ -101,5 +105,42 @@ describe('CreateOrganizationForm', () => {
         .getAllByRole('option')
         .map((o) => o.getAttribute('value')),
     ).toEqual(['UAH', 'USD', 'EUR', 'PLN'])
+  })
+})
+
+describe('CreateOrganizationForm analytics (usage-analytics spec «Ключові події»)', () => {
+  function renderForm(create: OrganizationApi['create']) {
+    const analytics = fakeAnalytics('granted')
+    const onCreated = vi.fn()
+    const api: OrganizationApi = {
+      get: () => Promise.resolve(null),
+      create,
+      update: () => Promise.reject(new Error('unexpected')),
+    }
+    render(
+      <AnalyticsProvider analytics={analytics}>
+        <CreateOrganizationForm api={api} onCreated={onCreated} />
+      </AnalyticsProvider>,
+    )
+    return { analytics, onCreated }
+  }
+
+  async function submit() {
+    await userEvent.type(screen.getByLabelText('Назва'), 'Студія Ліна')
+    await userEvent.click(screen.getByRole('button', { name: /створити/i }))
+  }
+
+  it('sends organization_created once the organization exists', async () => {
+    const { analytics, onCreated } = renderForm(() => Promise.resolve(studio))
+    await submit()
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(studio))
+    expect(analytics.event.mock.calls).toEqual([['organization_created']])
+  })
+
+  it('sends nothing when creating fails', async () => {
+    const { analytics } = renderForm(() => Promise.reject(new Error('boom')))
+    await submit()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(analytics.event).not.toHaveBeenCalled()
   })
 })

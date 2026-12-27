@@ -8,6 +8,7 @@ import {
 import type { StorageQuery } from '../application/ports'
 import type { Item, ItemInput, ReceiptInput, WriteOffInput } from '../domain/item'
 import { fetchStorageApi as api } from '../infrastructure/fetchStorageApi'
+import { useAnalytics } from '../../analytics/ui/analyticsContext'
 
 export const storageKeys = {
   all: ['storage'] as const,
@@ -40,9 +41,13 @@ function saved(client: QueryClient, item: Item) {
 
 export function useSaveItem(id?: string) {
   const client = useQueryClient()
+  const analytics = useAnalytics()
   return useMutation({
     mutationFn: (input: ItemInput) => (id ? api.update(id, input) : api.create(input)),
-    onSuccess: (item) => saved(client, item),
+    onSuccess: (item) => {
+      if (!id) analytics.event('storage_item_created')
+      return saved(client, item)
+    },
   })
 }
 

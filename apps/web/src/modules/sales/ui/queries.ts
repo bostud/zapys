@@ -10,6 +10,7 @@ import { storageKeys } from '../../storage/ui/queries'
 import type { SalesQuery } from '../application/ports'
 import type { Sale, SaleInput } from '../domain/sale'
 import { fetchSalesApi as api } from '../infrastructure/fetchSalesApi'
+import { useAnalytics } from '../../analytics/ui/analyticsContext'
 
 export const salesKeys = {
   all: ['sales'] as const,
@@ -41,9 +42,13 @@ function changed(client: QueryClient, sale: Sale) {
 
 export function useCreateSale() {
   const client = useQueryClient()
+  const analytics = useAnalytics()
   return useMutation({
     mutationFn: (input: SaleInput) => api.create(input),
-    onSuccess: (sale) => changed(client, sale),
+    onSuccess: (sale) => {
+      analytics.event('sale_created')
+      return changed(client, sale)
+    },
   })
 }
 

@@ -87,6 +87,7 @@ services:
     image: ${IMAGE_REGISTRY:?}/zapys-web:${IMAGE_TAG:?}
     environment:
       WEB_ENVIRONMENT: production
+      WEB_GA_MEASUREMENT_ID: ${WEB_GA_MEASUREMENT_ID:-}
     networks: [internal, proxy]
     labels:
       traefik.enable: "true"

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ServicesQuery } from '../application/ports'
 import type { Service, ServiceInput } from '../domain/service'
 import { fetchServicesApi as api } from '../infrastructure/fetchServicesApi'
+import { useAnalytics } from '../../analytics/ui/analyticsContext'
 
 export const servicesKeys = {
   all: ['services'] as const,
@@ -24,9 +25,13 @@ export function useService(id: string) {
 
 export function useSaveService(id?: string) {
   const client = useQueryClient()
+  const analytics = useAnalytics()
   return useMutation({
     mutationFn: (input: ServiceInput) => (id ? api.update(id, input) : api.create(input)),
-    onSuccess: () => client.invalidateQueries({ queryKey: servicesKeys.all }),
+    onSuccess: () => {
+      if (!id) analytics.event('service_created')
+      return client.invalidateQueries({ queryKey: servicesKeys.all })
+    },
   })
 }
 

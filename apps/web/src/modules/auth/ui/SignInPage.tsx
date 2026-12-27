@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { servicePath } from '../../../shared/routes'
+import { markLoginPending } from '../../analytics/ui/loginMarker'
 import { signInUrl } from '../application/signInUrl'
 
 const errorMessages: Record<string, string> = {
@@ -63,7 +64,7 @@ export function SignInPage({ returnTo, error, signedIn = false }: Props) {
           </Link>
         ) : (
           // A plain link: sign-in is a full-page redirect through the API.
-          <a className="sign-in__google" href={signInUrl(returnTo)}>
+          <a className="sign-in__google" href={signInUrl(returnTo)} onClick={markLoginPending}>
             Увійти через Google
           </a>
         )}

@@ -1,5 +1,6 @@
 import { type FormEvent, useMemo, useState } from 'react'
 import { fieldErrorCodes } from '../../../shared/api/fieldErrors'
+import { useAnalytics } from '../../analytics/ui/analyticsContext'
 import { browserTimezone, timezoneOptions } from '../application/timezones'
 import {
   CURRENCIES,
@@ -24,12 +25,17 @@ export function CreateOrganizationForm({ onCreated, api = fetchOrganizationApi }
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const analytics = useAnalytics()
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setFailed(false)
-    api.create({ name: name.trim(), currency, timezone }).then(onCreated, (err: unknown) => {
+    const created = (organization: Organization) => {
+      analytics.event('organization_created')
+      onCreated(organization)
+    }
+    api.create({ name: name.trim(), currency, timezone }).then(created, (err: unknown) => {
       setBusy(false)
       const fields = fieldErrorCodes(err)
       if (fields) setErrors(fields)

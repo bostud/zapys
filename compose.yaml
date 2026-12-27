@@ -76,6 +76,7 @@ services:
     image: zapys-web:local
     environment:
       WEB_ENVIRONMENT: ${WEB_ENVIRONMENT:-development}
+      WEB_GA_MEASUREMENT_ID: ${WEB_GA_MEASUREMENT_ID:-}
     restart: unless-stopped
 
   edge:

@@ -89,6 +89,55 @@ main {
 .update-prompt span {
   flex: 1;
 }
+
+/* ---------- Analytics consent (usage-analytics spec) ---------- */
+.consent-banner {
+  position: fixed;
+  z-index: 25;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-3));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-raised);
+}
+.consent-banner__text {
+  flex: 1 1 18rem;
+}
+.consent-banner h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+.consent-banner p {
+  margin: 0 0 var(--space-2);
+  font-size: 0.9rem;
+}
+.consent-banner__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.shell__footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-4);
+}
+.link-button {
+  min-height: var(--tap);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .config-error {
   margin-top: var(--space-6);
   padding: var(--space-4) var(--space-5);
@@ -512,6 +561,12 @@ main {
     right: var(--space-6);
     bottom: var(--space-6);
     max-width: 28rem;
+  }
+  .consent-banner {
+    left: auto;
+    right: var(--space-6);
+    bottom: var(--space-6);
+    max-width: 32rem;
   }
 }
 

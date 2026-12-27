@@ -2,6 +2,10 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import type { AppConfig, ConfigError } from '../config'
+import { type Analytics, noopAnalytics } from '../modules/analytics/application/ports'
+import { AnalyticsProvider } from '../modules/analytics/ui/AnalyticsProvider'
+import { ConsentBanner, CookiesLink } from '../modules/analytics/ui/ConsentBanner'
+import { TrackPageViews } from '../modules/analytics/ui/TrackPageViews'
 import type { AuthApi } from '../modules/auth/application/ports'
 import { AuthProvider, RequireAuth, ServiceLanding } from '../modules/auth/ui/AuthGate'
 import { SIGN_IN_PATH } from '../modules/auth/ui/authContext'
@@ -30,21 +34,31 @@ type Props = {
   healthApi: HealthApi
   authApi: AuthApi
   organizationApi: OrganizationApi
+  /** Off (noop) unless a measurement ID is configured (usage-analytics spec). */
+  analytics?: Analytics
 }
 
-export function App({ config, healthApi, authApi, organizationApi }: Props) {
+export function App({
+  config,
+  healthApi,
+  authApi,
+  organizationApi,
+  analytics = noopAnalytics,
+}: Props) {
   // One in-memory server-state cache per app instance (never persisted).
   const [queryClient] = useState(createQueryClient)
   // The theme belongs to the browser, not the session (theme-preference spec).
   return (
     <ThemeProvider>
-      <Portal
-        config={config}
-        healthApi={healthApi}
-        authApi={authApi}
-        organizationApi={organizationApi}
-        queryClient={queryClient}
-      />
+      <AnalyticsProvider analytics={analytics}>
+        <Portal
+          config={config}
+          healthApi={healthApi}
+          authApi={authApi}
+          organizationApi={organizationApi}
+          queryClient={queryClient}
+        />
+      </AnalyticsProvider>
     </ThemeProvider>
   )
 }
@@ -74,6 +88,7 @@ function Portal({
         <ClearQueriesOnSignOut client={queryClient} />
         <OrganizationProvider api={organizationApi}>
           <div className="shell">
+            <TrackPageViews />
             <header className="shell__header">
               <h1>
                 {/* The service page opens beside the work, which stays where it is. */}
@@ -116,6 +131,8 @@ function Portal({
                 <Route path="*" element={<PortalNotFound />} />
               </Routes>
             </main>
+            <CookiesLink />
+            <ConsentBanner />
             <UpdatePrompt />
           </div>
         </OrganizationProvider>

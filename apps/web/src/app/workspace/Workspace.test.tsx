@@ -38,7 +38,7 @@ function renderAt(path: string, auth: AuthApi = authApi) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <App
-        config={{ environment: 'production' }}
+        config={{ environment: 'production', gaMeasurementId: null }}
         healthApi={{ isAlive: () => Promise.resolve(true) }}
         authApi={auth}
         organizationApi={organizationApi}

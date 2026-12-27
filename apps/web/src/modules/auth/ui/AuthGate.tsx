@@ -2,6 +2,8 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } fro
 import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { NetworkError, onUnauthenticated } from '../../../shared/api/client'
 import { SERVICE } from '../../../shared/routes'
+import { useAnalytics } from '../../analytics/ui/analyticsContext'
+import { takeLoginPending } from '../../analytics/ui/loginMarker'
 import type { AuthApi } from '../application/ports'
 import { safeReturnTo } from '../application/signInUrl'
 import { AuthContext, type AuthState, SIGN_IN_PATH, useAuthContext } from './authContext'
@@ -43,6 +45,15 @@ export function AuthProvider({ api, children }: { api: AuthApi; children: ReactN
     window.addEventListener('online', again)
     return () => window.removeEventListener('online', again)
   }, [offline])
+
+  // Back from Google with a session: one «login» (usage-analytics spec). A guest
+  // back from a cancelled or failed sign-in drops the marker.
+  const analytics = useAnalytics()
+  const kind = state.kind
+  useEffect(() => {
+    if (kind !== 'signedIn' && kind !== 'signedOut') return
+    if (takeLoginPending() && kind === 'signedIn') analytics.event('login')
+  }, [kind, analytics])
 
   // Any API call answering 401 means the session is gone.
   useEffect(() => onUnauthenticated(() => setState({ kind: 'signedOut' })), [])

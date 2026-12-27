@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import type { PersonCard, PersonInput } from '../domain/person'
 import { fetchPeopleApi as api } from '../infrastructure/fetchPeopleApi'
+import { useAnalytics } from '../../analytics/ui/analyticsContext'
 
 export const peopleKeys = {
   all: ['people'] as const,
@@ -41,9 +42,13 @@ export function usePerson(id: string) {
 
 export function useSavePerson(id?: string) {
   const client = useQueryClient()
+  const analytics = useAnalytics()
   return useMutation({
     mutationFn: (input: PersonInput) => (id ? api.update(id, input) : api.create(input)),
-    onSuccess: () => client.invalidateQueries({ queryKey: peopleKeys.all }),
+    onSuccess: () => {
+      if (!id) analytics.event('person_created')
+      return client.invalidateQueries({ queryKey: peopleKeys.all })
+    },
   })
 }
 
