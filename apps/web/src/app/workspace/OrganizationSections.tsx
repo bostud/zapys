@@ -1,5 +1,7 @@
 // Sections that need the organization's settings (time zone) as props.
 import { lazy, Suspense } from 'react'
+import { ExpensesSection } from '../../modules/expenses/ui/ExpensesSection'
+import { FinancePage } from '../../modules/finance/ui/FinancePage'
 import { useOrganization } from '../../modules/organization/ui/organizationContext'
 import { SalesSection } from '../../modules/sales/ui/SalesSection'
 import { ServicesSection } from '../../modules/services/ui/ServicesSection'
@@ -33,4 +35,14 @@ export function Storage() {
 export function Sales() {
   const { organization } = useOrganization()
   return <SalesSection tz={organization.timezone} />
+}
+
+export function Expenses() {
+  const { organization } = useOrganization()
+  return <ExpensesSection tz={organization.timezone} />
+}
+
+export function Finance() {
+  const { organization } = useOrganization()
+  return <FinancePage tz={organization.timezone} />
 }

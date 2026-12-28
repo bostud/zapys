@@ -47,7 +47,7 @@ for (const size of widths) {
       await shot(page, `landing-${size.name}`)
     })
 
-    test('home, calendar, person card, storage and sales fit the screen', async ({ page }) => {
+    test('home, calendar, person card and the sections fit the screen', async ({ page }) => {
       await signIn(page, '/service')
       await ensureOrganization(page)
       const p = await page.request.post('/api/people', {
@@ -61,6 +61,13 @@ for (const size of widths) {
       })
       expect(p.status()).toBe(201)
       const personId = ((await p.json()) as { id: string }).id
+
+      const spentOn = new Date().toISOString().slice(0, 10)
+      const e = await page.request.post('/api/expenses', {
+        headers: origin,
+        data: { spentOn, amount: 125050, purpose: 'Оренда' },
+      })
+      expect(e.status()).toBe(201)
 
       const nav = page.getByRole('navigation', { name: 'Розділи' })
       const pages: [string, string, () => Promise<unknown>][] = [
@@ -85,17 +92,33 @@ for (const size of widths) {
           '/service/sales',
           () => expect(page.getByRole('heading', { name: 'Продажі' })).toBeVisible(),
         ],
+        [
+          'expenses',
+          '/service/expenses',
+          () => expect(page.getByRole('cell', { name: 'Оренда' }).first()).toBeVisible(),
+        ],
+        [
+          'finance',
+          '/service/finance',
+          () => expect(page.getByRole('slider', { name: 'Відрізок гістограми' })).toBeVisible(),
+        ],
       ]
       for (const [name, path, ready] of pages) {
         await page.goto(path)
         await ready()
         await noHorizontalScroll(page)
         if (phone) {
-          await expect(nav.getByRole('link')).toHaveCount(6)
+          await expect(nav.getByRole('link')).toHaveCount(8)
           for (const link of await nav.getByRole('link').all()) {
             const b = (await link.boundingBox())!
             expect(b.width, name).toBeGreaterThanOrEqual(44)
             expect(b.height, name).toBeGreaterThanOrEqual(44)
+          }
+          // The current section is in view even when the bar has to scroll (320 px).
+          await expect(nav.locator('[aria-current="page"]')).toBeInViewport({ ratio: 0.99 })
+          if (size.width >= 390) {
+            for (const link of await nav.getByRole('link').all())
+              await expect(link).toBeInViewport({ ratio: 0.99 })
           }
           await lastElementAboveNav(page)
         }

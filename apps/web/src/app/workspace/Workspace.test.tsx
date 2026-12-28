@@ -51,7 +51,7 @@ function renderAt(path: string, auth: AuthApi = authApi) {
 const nav = () => screen.findByRole('navigation', { name: 'Розділи' })
 
 describe('workspace', () => {
-  it('shows the organization and six navigation items in order', async () => {
+  it('shows the organization and eight navigation items in order', async () => {
     renderAt('/service/people')
     const links = within(await nav()).getAllByRole('link')
     expect(links.map((l) => l.textContent)).toEqual([
@@ -61,6 +61,8 @@ describe('workspace', () => {
       'Послуги',
       'Склад',
       'Продажі',
+      'Витрати',
+      'Фінанси',
     ])
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/service',
@@ -69,6 +71,8 @@ describe('workspace', () => {
       '/service/services',
       '/service/storage',
       '/service/sales',
+      '/service/expenses',
+      '/service/finance',
     ])
     expect(within(screen.getByRole('banner')).getByText('Студія Ліна')).toBeInTheDocument()
   })
@@ -78,6 +82,15 @@ describe('workspace', () => {
     const active = within(await nav()).getByRole('link', { current: 'page' })
     expect(active).toHaveTextContent('Склад')
     expect(screen.getByRole('heading', { name: 'Склад' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/service/expenses', 'Витрати'],
+    ['/service/finance', 'Фінанси'],
+  ])('opens %s directly', async (path, title) => {
+    renderAt(path)
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+    expect(within(await nav()).getByRole('link', { current: 'page' })).toHaveTextContent(title)
   })
 
   it('shows the home page at /service and marks «Головна» active', async () => {
@@ -138,6 +151,8 @@ describe('workspace', () => {
     '/service/services',
     '/service/storage',
     '/service/sales',
+    '/service/expenses',
+    '/service/finance',
     '/service/people/new',
   ])('offers «← Головна» on the module page %s (shown on phones and tablets)', async (path) => {
     renderAt(path)

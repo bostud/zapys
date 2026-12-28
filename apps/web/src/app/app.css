@@ -423,8 +423,12 @@ main {
   right: 0;
   bottom: 0;
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
+  /* Eight items fit a 390px phone with whole labels; on narrower ones only
+     the bar scrolls. */
+  grid-auto-columns: minmax(max-content, 1fr);
   grid-auto-flow: column;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: var(--space-1) var(--space-1) env(safe-area-inset-bottom);
   background: var(--color-surface);
   box-shadow:
@@ -440,7 +444,8 @@ main {
   min-height: calc(var(--nav-height) - var(--space-2));
   min-width: var(--tap);
   padding: var(--space-1) 0;
-  font-size: 0.7rem;
+  font-size: 0.62rem;
+  letter-spacing: -0.01em;
   font-weight: 550;
   color: var(--color-muted);
   text-decoration: none;
@@ -454,7 +459,7 @@ main {
 .workspace__link svg {
   width: 1.5rem;
   height: 1.5rem;
-  padding: 0.2rem 0.9rem;
+  padding: 0.2rem 0.55rem;
   box-sizing: content-box;
   border-radius: var(--radius-pill);
 }
@@ -464,6 +469,11 @@ main {
 }
 .workspace__link.active svg {
   background: var(--color-primary-soft);
+}
+/* The scrolling bar would cut an outer ring off. */
+.workspace__link:focus-visible {
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 2px var(--color-primary);
 }
 @media (min-width: 768px) {
   .shell {
@@ -484,6 +494,7 @@ main {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+    overflow: visible;
     padding: var(--space-3);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-card);
@@ -496,6 +507,7 @@ main {
     padding: 0 var(--space-3);
     border-radius: var(--radius-md);
     font-size: 0.98rem;
+    letter-spacing: normal;
     color: var(--color-text);
   }
   .workspace__link svg {
@@ -614,6 +626,53 @@ main {
   font-weight: 650;
   min-width: 10rem;
   text-align: center;
+}
+
+/* Fields with labels above them, in as many columns as fit. */
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.field-grid label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.field-grid input {
+  width: 100%;
+  min-width: 0;
+}
+.field-grid > button {
+  align-self: end;
+}
+@media (max-width: 767px) {
+  .field-grid > .field:has([type='search']) {
+    grid-column: 1 / -1;
+  }
+}
+/* The previous result while the next one loads. */
+.is-refreshing {
+  opacity: 0.55;
+}
+
+/* ---------- Pages of a list ---------- */
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+}
+.pagination__position {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- People list ---------- */
@@ -1206,6 +1265,184 @@ main {
   .sale-line {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- Expenses and finance ---------- */
+.operations th[scope='row'] {
+  white-space: nowrap;
+  font-weight: normal;
+}
+.operations th[scope='row'] a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+}
+.operations td {
+  overflow-wrap: anywhere;
+}
+.operations th:last-child,
+.operations td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  /* A sale has no service. */
+  .operations td:empty {
+    display: none;
+  }
+}
+.range-picker {
+  margin-bottom: var(--space-4);
+}
+.range-picker .field-grid {
+  max-width: 26rem;
+}
+.finance__operations h3 {
+  margin: var(--space-5) 0 var(--space-3);
+}
+
+/* Income and expenses histogram: bars are plain boxes, so their rounded tops
+   keep their shape at any width. */
+.fin-chart {
+  container-type: inline-size;
+}
+.fin-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.fin-chart__legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.fin-chart__swatch {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  forced-color-adjust: none;
+}
+.fin-chart__swatch--income,
+.fin-chart__bar--income {
+  background: var(--color-income);
+}
+.fin-chart__swatch--expense,
+.fin-chart__bar--expense {
+  background: var(--color-expense);
+}
+.fin-chart__body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  font-size: 0.75rem;
+  color: var(--color-muted);
+}
+/* The labels have no height, so each is centred on its gridline. */
+.fin-chart__amounts {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.fin-chart__amounts span {
+  height: 0;
+  line-height: 0;
+}
+.fin-chart__plot {
+  position: relative;
+  display: flex;
+  height: 14rem;
+  /* A finger moving sideways reads the values, up and down scrolls the page. */
+  touch-action: pan-y;
+  cursor: default;
+}
+.fin-chart__plot:focus-visible {
+  border-radius: 4px;
+}
+.fin-chart__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--color-border);
+}
+.fin-chart__bucket {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+.fin-chart__bucket.is-active {
+  background: color-mix(in srgb, var(--color-muted) 16%, transparent);
+}
+.fin-chart__slot {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  /* The rest is the gap between buckets. */
+  max-width: min(24px, 38%);
+}
+.fin-chart__bar {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  forced-color-adjust: none;
+}
+.fin-chart__dates {
+  grid-column: 2;
+  display: flex;
+  height: 1.5rem;
+  margin-top: var(--space-2);
+}
+.fin-chart__dates > span {
+  position: relative;
+  flex: 1 1 0;
+}
+.fin-chart__dates > span > span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 19rem) {
+  .fin-chart__date--minor {
+    display: none;
+  }
+}
+.fin-chart__tip {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  margin: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.fin-chart__tip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.fin-chart__tip-row strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Home ---------- */

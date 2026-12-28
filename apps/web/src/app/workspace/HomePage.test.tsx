@@ -44,6 +44,8 @@ describe('HomePage', () => {
       'Послуги',
       'Склад',
       'Продажі',
+      'Витрати',
+      'Фінанси',
       'Налаштування',
     ])
     expect(tiles().map((t) => t.getAttribute('href'))).toEqual([
@@ -52,6 +54,8 @@ describe('HomePage', () => {
       '/service/services',
       '/service/storage',
       '/service/sales',
+      '/service/expenses',
+      '/service/finance',
       '/service/settings',
     ])
   })
@@ -65,6 +69,8 @@ describe('HomePage', () => {
     await within(tile('Склад')).findByText('2')
     await within(tile('Продажі')).findByText('2')
     expect(countOf('Люди')).toBe('')
+    expect(countOf('Витрати')).toBe('')
+    expect(countOf('Фінанси')).toBe('')
     expect(countOf('Налаштування')).toBe('')
 
     const range = calendar.requests.find((r) => r.url.pathname === '/api/calendar/records')!.url

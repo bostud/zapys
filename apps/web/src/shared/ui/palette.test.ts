@@ -42,6 +42,12 @@ describe.each([
     expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(AA)
   })
 
+  // finance: the bars are told apart from the card (3:1 for graphics).
+  it('has chart colors that stand out on a card', () => {
+    expect(contrastRatio(t.income, t.surface)).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(t.expense, t.surface)).toBeGreaterThanOrEqual(3)
+  })
+
   it('has at least eight distinct record colors', () => {
     expect(events.length).toBeGreaterThanOrEqual(8)
     expect(new Set(events.map((c) => c.bg)).size).toBe(events.length)
