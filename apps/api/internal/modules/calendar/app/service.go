@@ -273,6 +273,22 @@ func (s *Service) ServiceUsage(ctx context.Context, org domain.OrgID, ids []doma
 	return usage, nil
 }
 
+// IncomeByDay sums the paid visits per date (for the finance module).
+func (s *Service) IncomeByDay(ctx context.Context, org domain.OrgID, r domain.Range, loc *time.Location) ([]DayAmount, error) {
+	return s.repo.IncomeByDay(ctx, org, r, s.now(), loc)
+}
+
+// LatestIncome returns up to limit paid visits, latest first, and how many
+// there are in total (for the finance module).
+func (s *Service) LatestIncome(ctx context.Context, org domain.OrgID, r domain.Range, limit int) ([]View, int, error) {
+	recs, total, err := s.repo.LatestIncome(ctx, org, r, s.now(), limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	views, err := s.views(ctx, org, recs)
+	return views, total, err
+}
+
 // ServiceNames maps service ids to names (for the people activity source).
 func (s *Service) ServiceNames(ctx context.Context, org domain.OrgID, ids []domain.ServiceID) (map[domain.ServiceID]string, error) {
 	return s.services.Names(ctx, org, ids)

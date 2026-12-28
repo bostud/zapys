@@ -29,6 +29,28 @@ type Repository interface {
 	ItemStats(ctx context.Context, org domain.OrgID, itemIDs []string, r Range) (map[string]ItemStats, error)
 	// Profit sums the profit of the completed sales sold in the range.
 	Profit(ctx context.Context, org domain.OrgID, r Range) (int64, error)
+	// IncomeByDay sums the final prices of the completed sales sold in the
+	// range per date in loc; days without any are absent.
+	IncomeByDay(ctx context.Context, org domain.OrgID, r Range, loc *time.Location) ([]DayAmount, error)
+	// LatestIncome returns up to limit completed sales with a final price
+	// above zero, latest first and then by id downwards, and their total count.
+	LatestIncome(ctx context.Context, org domain.OrgID, r Range, limit int) ([]IncomeSale, int, error)
+}
+
+// DayAmount is a date's sum in minor units; Day is midnight UTC.
+type DayAmount struct {
+	Day    time.Time
+	Amount int64
+}
+
+// IncomeSale is a completed sale as income of the organization.
+type IncomeSale struct {
+	ID       domain.ID
+	PersonID string
+	At       time.Time
+	Final    int64
+	// PersonName is filled in by the use case.
+	PersonName string
 }
 
 // Tx runs work in one transaction (the platform's TxManager).

@@ -174,6 +174,22 @@ tests:
     expected_result:
       status_code: 401
 
+  - test_unique_name: "expenses-anonymous"
+    name: "GET /api/expenses without a session is 401"
+    api_address: "@APP/api/expenses"
+    method: "GET"
+    depends_on: ["api-liveness"]
+    expected_result:
+      status_code: 401
+
+  - test_unique_name: "finance-anonymous"
+    name: "GET /api/finance/summary without a session is 401"
+    api_address: "@APP/api/finance/summary"
+    method: "GET"
+    depends_on: ["api-liveness"]
+    expected_result:
+      status_code: 401
+
   - test_unique_name: "people-anonymous"
     name: "GET /api/people without a session is 401"
     api_address: "@APP/api/people"

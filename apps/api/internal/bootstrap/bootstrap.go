@@ -14,6 +14,8 @@ import (
 
 	"github.com/bostud/zapys/apps/api/internal/config"
 	"github.com/bostud/zapys/apps/api/internal/modules/calendar"
+	"github.com/bostud/zapys/apps/api/internal/modules/expenses"
+	"github.com/bostud/zapys/apps/api/internal/modules/finance"
 	"github.com/bostud/zapys/apps/api/internal/modules/health"
 	"github.com/bostud/zapys/apps/api/internal/modules/identity"
 	"github.com/bostud/zapys/apps/api/internal/modules/organization"
@@ -82,8 +84,8 @@ func routes(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, rdb *goredi
 	org := organization.New(organization.Deps{Postgres: pool, Log: log})
 	org.RegisterHTTP(protected)
 
-	// Organization data (people, calendar, services, storage, sales): every
-	// request runs as the user's organization, which only the session decides.
+	// Organization data (people, calendar, services, storage, sales, expenses,
+	// finance): every request runs as the user's organization, which only the session decides.
 	data := http.NewServeMux()
 	protected.Handle("/api/", org.RequireOrganization(data))
 
@@ -141,4 +143,11 @@ func registerData(data *http.ServeMux, pool *pgxpool.Pool, log *slog.Logger) {
 	// Sales are the sales source of people and storage.
 	ppl.SetActivitySources(nil, peopleSales{sold})
 	stock.SetSalesSource(storageSales{sold})
+	spent := expenses.New(expenses.Deps{Postgres: pool, Log: log})
+	spent.RegisterHTTP(data)
+	finance.New(finance.Deps{
+		Log:      log,
+		Income:   []finance.IncomeSource{financeVisits{cal}, financeSales{sold}},
+		Expenses: financeExpenses{spent},
+	}).RegisterHTTP(data)
 }

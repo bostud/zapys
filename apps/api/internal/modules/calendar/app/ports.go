@@ -29,6 +29,18 @@ type Repository interface {
 	// Summary splits the scheduled records starting in r into finished
 	// (domain.Record.IsFinished at now) and upcoming ones.
 	Summary(ctx context.Context, org domain.OrgID, r domain.Range, now time.Time) (domain.Summary, error)
+	// IncomeByDay sums the paid visits (domain.Record.IsVisit at now, price
+	// above zero) starting in r per date in loc; days without any are absent.
+	IncomeByDay(ctx context.Context, org domain.OrgID, r domain.Range, now time.Time, loc *time.Location) ([]DayAmount, error)
+	// LatestIncome returns up to limit of those visits, latest first and then
+	// by id downwards, and how many there are in total.
+	LatestIncome(ctx context.Context, org domain.OrgID, r domain.Range, now time.Time, limit int) ([]domain.Record, int, error)
+}
+
+// DayAmount is a date's sum in minor units; Day is midnight UTC.
+type DayAmount struct {
+	Day    time.Time
+	Amount int64
 }
 
 // VisitStats is a person's visits: services, distinct days, the last one.
