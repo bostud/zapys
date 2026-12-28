@@ -105,6 +105,37 @@ func (m *Module) ServiceUsage(ctx context.Context, orgID string, serviceIDs []st
 	return out, nil
 }
 
+// DayAmount is a date's sum in minor units; Day is midnight UTC.
+type DayAmount = app.DayAmount
+
+// PaidVisit is a visit with a price, as income of the organization.
+type PaidVisit struct {
+	ID          string
+	At          time.Time
+	Price       int64
+	PersonName  string
+	ServiceName string
+}
+
+// IncomeByDay sums the paid visits starting in [from, to) per date in loc.
+func (m *Module) IncomeByDay(ctx context.Context, orgID string, from, to time.Time, loc *time.Location) ([]DayAmount, error) {
+	return m.svc.IncomeByDay(ctx, domain.OrgID(orgID), domain.Range{From: from, To: to}, loc)
+}
+
+// LatestIncome returns up to limit paid visits starting in [from, to),
+// latest first and then by id downwards, and how many there are in total.
+func (m *Module) LatestIncome(ctx context.Context, orgID string, from, to time.Time, limit int) ([]PaidVisit, int, error) {
+	views, total, err := m.svc.LatestIncome(ctx, domain.OrgID(orgID), domain.Range{From: from, To: to}, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]PaidVisit, len(views))
+	for i, v := range views {
+		out[i] = PaidVisit{ID: string(v.ID), At: v.StartsAt, Price: v.Price, PersonName: v.PersonName, ServiceName: v.ServiceName}
+	}
+	return out, total, nil
+}
+
 func ids[T ~string](in []string) []T {
 	out := make([]T, len(in))
 	for i, s := range in {

@@ -174,6 +174,14 @@ func (r *MemRepo) Profit(_ context.Context, org domain.OrgID, rng app.Range) (in
 	return sum, nil
 }
 
+func (r *MemRepo) IncomeByDay(context.Context, domain.OrgID, app.Range, *time.Location) ([]app.DayAmount, error) {
+	return nil, nil
+}
+
+func (r *MemRepo) LatestIncome(context.Context, domain.OrgID, app.Range, int) ([]app.IncomeSale, int, error) {
+	return nil, 0, nil
+}
+
 // People is a fake app.People: names of people and their state.
 type People struct {
 	ByID     map[string]string

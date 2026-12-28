@@ -21,7 +21,7 @@ import {
   type SaleInput,
   type ShortItem,
 } from '../domain/sale'
-import { Figures } from './Figures'
+import { Figures } from '../../../shared/ui/Figures'
 
 type Line = { key: number; item: ItemRow | null; quantity: string; price: string }
 

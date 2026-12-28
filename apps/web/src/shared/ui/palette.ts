@@ -17,6 +17,9 @@ export const theme = {
   success: '#166534',
   cancelledBg: '#E5E7EB',
   cancelledText: '#4B5563',
+  // Bars of the finance histogram; the pair is told apart by colour-blind people too.
+  income: '#0E8A6E',
+  expense: '#D9661A',
 } as const
 
 /** Calendar record colours: a light fill for the block and a strong edge. */
@@ -54,6 +57,8 @@ export const darkTheme = {
   success: '#4ADE80',
   cancelledBg: '#2C2840',
   cancelledText: '#B7B1C9',
+  income: '#2FA58B',
+  expense: '#D97A34',
 } as const
 
 /** Dark calendar record colours: a dark fill and a bright edge of the same hue. */

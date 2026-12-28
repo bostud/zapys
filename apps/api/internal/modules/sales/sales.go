@@ -106,6 +106,24 @@ func (m *Module) Profit(ctx context.Context, orgID string, from, to time.Time) (
 	return m.svc.Profit(ctx, domain.OrgID(orgID), app.Range{From: from, To: to})
 }
 
+// DayAmount is a date's sum in minor units; Day is midnight UTC.
+type DayAmount = app.DayAmount
+
+// IncomeSale is a completed paid sale with its buyer's name.
+type IncomeSale = app.IncomeSale
+
+// IncomeByDay sums the final prices of the completed sales in [from, to)
+// per date in loc.
+func (m *Module) IncomeByDay(ctx context.Context, orgID string, from, to time.Time, loc *time.Location) ([]DayAmount, error) {
+	return m.svc.IncomeByDay(ctx, domain.OrgID(orgID), app.Range{From: from, To: to}, loc)
+}
+
+// LatestIncome returns up to limit completed paid sales in [from, to),
+// latest first and then by id downwards, and how many there are in total.
+func (m *Module) LatestIncome(ctx context.Context, orgID string, from, to time.Time, limit int) ([]IncomeSale, int, error) {
+	return m.svc.LatestIncome(ctx, domain.OrgID(orgID), app.Range{From: from, To: to}, limit)
+}
+
 // people adapts the facade port to the app port.
 type people struct{ p People }
 

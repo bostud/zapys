@@ -88,7 +88,7 @@ export function dateParam(p: Period): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-const MONTHS = [
+export const MONTHS = [
   'січень',
   'лютий',
   'березень',
@@ -102,7 +102,7 @@ const MONTHS = [
   'листопад',
   'грудень',
 ]
-const MONTHS_GENITIVE = [
+export const MONTHS_GENITIVE = [
   'січня',
   'лютого',
   'березня',

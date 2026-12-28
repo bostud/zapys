@@ -61,7 +61,7 @@ test('the home page lists every module and the organization name leads back to i
   await openWorkspace(page, '/service')
   await expect(page).toHaveURL(/\/service$/)
   const modules = page.getByRole('list', { name: 'Модулі' })
-  await expect(modules.getByRole('link')).toHaveCount(6)
+  await expect(modules.getByRole('link')).toHaveCount(8)
   await modules.getByRole('link', { name: /Налаштування/ }).click()
   await expect(page.getByRole('heading', { name: 'Налаштування організації' })).toBeVisible()
   await page.getByRole('banner').getByTitle('На головну').click()

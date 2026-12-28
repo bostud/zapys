@@ -1,7 +1,16 @@
 import type { ReactNode } from 'react'
 import { PeopleSection } from '../../modules/people/ui/PeopleSection'
-import { CalendarIcon, HomeIcon, PeopleIcon, SalesIcon, ServicesIcon, StorageIcon } from './icons'
-import { Calendar, Sales, Services, Storage } from './OrganizationSections'
+import {
+  CalendarIcon,
+  ExpensesIcon,
+  FinanceIcon,
+  HomeIcon,
+  PeopleIcon,
+  SalesIcon,
+  ServicesIcon,
+  StorageIcon,
+} from './icons'
+import { Calendar, Expenses, Finance, Sales, Services, Storage } from './OrganizationSections'
 
 export type Section = {
   id: string
@@ -48,6 +57,20 @@ export const sections: Section[] = [
     title: 'Продажі',
     icon: SalesIcon,
     element: <Sales />,
+  },
+  {
+    id: 'expenses',
+    path: '/expenses',
+    title: 'Витрати',
+    icon: ExpensesIcon,
+    element: <Expenses />,
+  },
+  {
+    id: 'finance',
+    path: '/finance',
+    title: 'Фінанси',
+    icon: FinanceIcon,
+    element: <Finance />,
   },
 ]
 
