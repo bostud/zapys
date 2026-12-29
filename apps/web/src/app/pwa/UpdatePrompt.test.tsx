@@ -28,6 +28,17 @@ describe('UpdatePrompt', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  // design-system: «Контраст тексту». The toast is inverted, so a bare button would
+  // inherit its text colour and blend with the button's own background.
+  it('styles both actions as .btn, which sets its own readable text colour', () => {
+    sw.needRefresh = true
+    render(<UpdatePrompt />)
+
+    for (const name of ['Оновити', 'Пізніше']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('btn')
+    }
+  })
+
   it('offers the new version and activates it only on user action', async () => {
     sw.needRefresh = true
     render(<UpdatePrompt />)
