@@ -198,8 +198,14 @@ main {
 @media (min-width: 900px) {
   .landing {
     grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    /* The steps are taller than the left column: the slack goes below the totals. */
+    grid-template-rows: auto 1fr;
     align-items: start;
     margin-top: 8vh;
+  }
+  .landing__start {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 }
 .landing .sign-in {
@@ -213,8 +219,23 @@ main {
   font-size: 1.05rem;
   line-height: 1.5;
 }
-.landing__start h3 {
+.landing__start h3,
+.landing__stats h3 {
   margin: 0 0 var(--space-3);
+  font-size: 1.35rem;
+}
+/* Three across even at 320 px, where «Користувачів» barely fits its card. */
+.landing__stats .stat-grid {
+  gap: var(--space-2);
+}
+.landing__stats .stat {
+  padding: var(--space-3) var(--space-1);
+  text-align: center;
+}
+.landing__stats .stat dt {
+  font-size: 0.75rem;
+}
+.landing__stats .stat dd {
   font-size: 1.35rem;
 }
 .steps {

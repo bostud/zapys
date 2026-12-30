@@ -64,6 +64,44 @@ describe('AuthGate', () => {
     expect(screen.queryByRole('link', { name: 'Увійти через Google' })).not.toBeInTheDocument()
   })
 
+  // user-auth spec «Невдала перевірка сесії»: unknown is not signed out.
+  it.each([
+    [429, 'rate_limited'],
+    [500, 'internal'],
+  ])('offers a retry when the session check answers %i', async (status, code) => {
+    let calls = 0
+    server.use(
+      http.get(apiUrl('/api/me'), () =>
+        ++calls === 1
+          ? HttpResponse.json({ error: { code, message: '' } }, { status })
+          : HttpResponse.json(olena),
+      ),
+    )
+    renderAt('/service/people')
+
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
+    expect(screen.getByRole('heading', { name: 'Не вдалося завантажити дані' })).toBeInTheDocument()
+    expect(screen.queryByText(/з'єднання|інтернет/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Увійти через Google' })).not.toBeInTheDocument()
+
+    act(() => retry.click())
+    expect(await screen.findByText('вміст для Олена Коваль на /service/people')).toBeInTheDocument()
+  })
+
+  it('explains a rejected sign-in even when the session check is rejected too', async () => {
+    server.use(
+      http.get(apiUrl('/api/me'), () =>
+        HttpResponse.json({ error: { code: 'rate_limited', message: '' } }, { status: 429 }),
+      ),
+    )
+    renderAt('/sign-in?error=rate_limited')
+
+    expect(await signInLink()).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Забагато спроб. Зачекайте хвилину і спробуйте ще раз.',
+    )
+  })
+
   it('switches to the sign-in page when the session expires mid-work', async () => {
     server.use(http.get(apiUrl('/api/me'), () => HttpResponse.json(olena)))
     renderAt('/service/storage?filter=out')

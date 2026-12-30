@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { servicePath } from '../../../shared/routes'
 import { signInUrl } from '../application/signInUrl'
@@ -6,6 +7,7 @@ const errorMessages: Record<string, string> = {
   cancelled: 'Вхід скасовано. Спробуйте ще раз, коли будете готові.',
   email_unverified:
     'Email цього Google-акаунта не підтверджено. Підтвердьте його в Google і спробуйте знову.',
+  rate_limited: 'Забагато спроб. Зачекайте хвилину і спробуйте ще раз.',
   failed: 'Не вдалося увійти. Спробуйте ще раз.',
 }
 
@@ -16,6 +18,8 @@ type Props = {
   error: string | null
   /** A session exists (or may exist): lead into the workspace instead of signing in. */
   signedIn?: boolean
+  /** The portal's totals, shown between the button and how to start. */
+  stats?: ReactNode
 }
 
 const steps: [string, string][] = [
@@ -42,7 +46,7 @@ const steps: [string, string][] = [
  * how to start, step by step. It is the portal root "/" for everyone and what a
  * guest sees on any workspace address.
  */
-export function SignInPage({ returnTo, error, signedIn = false }: Props) {
+export function SignInPage({ returnTo, error, signedIn = false, stats }: Props) {
   const message = error ? (errorMessages[error] ?? errorMessages.failed) : null
   return (
     <div className="landing">
@@ -68,6 +72,7 @@ export function SignInPage({ returnTo, error, signedIn = false }: Props) {
           </a>
         )}
       </section>
+      {stats}
       <section className="landing__start" aria-labelledby="landing-start">
         <h3 id="landing-start">Як почати</h3>
         <ol className="steps">

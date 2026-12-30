@@ -11,6 +11,7 @@ import { ConfigError, loadConfig } from './config'
 import { fetchAuthApi } from './modules/auth/infrastructure/fetchAuthApi'
 import { fetchOrganizationApi } from './modules/organization/infrastructure/fetchOrganizationApi'
 import { fetchHealthApi } from './modules/connection/infrastructure/fetchHealthApi'
+import { fetchStatsApi } from './modules/stats/infrastructure/fetchStatsApi'
 
 function readConfig() {
   try {
@@ -31,6 +32,7 @@ createRoot(root).render(
         healthApi={fetchHealthApi}
         authApi={fetchAuthApi}
         organizationApi={fetchOrganizationApi}
+        statsApi={fetchStatsApi}
       />
     </BrowserRouter>
   </StrictMode>,
