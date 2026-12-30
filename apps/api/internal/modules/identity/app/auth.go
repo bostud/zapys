@@ -43,6 +43,8 @@ type Users interface {
 	// avatar on later ones.
 	Upsert(ctx context.Context, p domain.Profile) (domain.User, error)
 	Get(ctx context.Context, id domain.UserID) (u domain.User, ok bool, err error)
+	// Count returns how many users there are.
+	Count(ctx context.Context) (int64, error)
 }
 
 // Provider is the OpenID Connect identity provider (Google).
@@ -132,6 +134,9 @@ func (a *Auth) CompleteSignIn(ctx context.Context, cb Callback) (SignInResult, e
 	}
 	return SignInResult{SessionID: sid, ReturnTo: ls.ReturnTo}, nil
 }
+
+// CountUsers returns how many users have ever signed in.
+func (a *Auth) CountUsers(ctx context.Context) (int64, error) { return a.users.Count(ctx) }
 
 // Authenticate returns the user of a session and extends it. It does not
 // touch the database, so it is cheap enough for every request.

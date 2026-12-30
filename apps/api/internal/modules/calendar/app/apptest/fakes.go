@@ -110,6 +110,12 @@ func (r *MemRepo) LatestIncome(context.Context, domain.OrgID, domain.Range, time
 	return nil, 0, nil
 }
 
+func (r *MemRepo) Count(context.Context) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return int64(len(r.Records)), nil
+}
+
 // Person is a person of People.
 type Person struct {
 	Org      domain.OrgID

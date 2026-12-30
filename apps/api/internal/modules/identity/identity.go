@@ -57,8 +57,13 @@ type Module struct {
 	opts identityhttp.Options
 }
 
-// RedirectPath is where the provider sends the browser back to.
-const RedirectPath = "/api/auth/google/callback"
+// The sign-in endpoints that browsers open as pages.
+const (
+	// StartPath sends the browser to the provider.
+	StartPath = "/api/auth/google/start"
+	// RedirectPath is where the provider sends the browser back to.
+	RedirectPath = "/api/auth/google/callback"
+)
 
 // New wires the module's adapters into its use cases. It does not contact the
 // provider; discovery happens on the first sign-in.
@@ -83,3 +88,6 @@ func (m *Module) RegisterHTTP(mux *http.ServeMux) { identityhttp.Register(mux, m
 func (m *Module) RequireUser(next http.Handler) http.Handler {
 	return identityhttp.RequireUser(m.auth, m.opts.Log, next)
 }
+
+// CountUsers returns how many users have ever signed in (portal-stats spec).
+func (m *Module) CountUsers(ctx context.Context) (int64, error) { return m.auth.CountUsers(ctx) }

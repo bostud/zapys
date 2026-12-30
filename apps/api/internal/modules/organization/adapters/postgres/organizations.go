@@ -69,6 +69,14 @@ func (r *Organizations) Save(ctx context.Context, o domain.Organization) (domain
 	return org, nil
 }
 
+func (r *Organizations) Count(ctx context.Context) (int64, error) {
+	var n int64
+	if err := r.pool.QueryRow(ctx, "SELECT count(*) FROM organization.organizations").Scan(&n); err != nil {
+		return 0, fmt.Errorf("count organizations: %w", err)
+	}
+	return n, nil
+}
+
 func scan(row pgx.Row) (domain.Organization, error) {
 	var (
 		o         domain.Organization

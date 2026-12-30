@@ -28,6 +28,7 @@ PROXY_NET="$NAME-proxy"              # stands in for the server's shared "proxy"
 DOMAIN=zapys.test
 HTTP_PORT=28081                      # Traefik's :80 and :443 on spare ports
 HTTPS_PORT=28443
+TRUSTED_PORT=28444                   # the same Traefik behind a proxy it trusts, as behind nginx
 
 work="$(mktemp -d)"
 srv="$work/opt-zapys"               # the simulated /opt/zapys
@@ -160,8 +161,10 @@ SQL
 start_traefik() {
   echo "== traefik on 127.0.0.1:$HTTP_PORT/$HTTPS_PORT, network $PROXY_NET"
   docker network create "$PROXY_NET" >/dev/null
+  # Connections from the host arrive from the network's gateway.
+  local gateway; gateway="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$PROXY_NET")"
   docker run -d --name "$NAME-traefik" --network "$PROXY_NET" \
-    -p "127.0.0.1:$HTTP_PORT:80" -p "127.0.0.1:$HTTPS_PORT:443" \
+    -p "127.0.0.1:$HTTP_PORT:80" -p "127.0.0.1:$HTTPS_PORT:443" -p "127.0.0.1:$TRUSTED_PORT:8443" \
     -v /var/run/docker.sock:/var/run/docker.sock:ro \
     "$TRAEFIK_IMAGE" \
     --entryPoints.web.address=:80 \
@@ -169,6 +172,8 @@ start_traefik() {
     --entryPoints.web.http.redirections.entryPoint.scheme=https \
     --entryPoints.web.http.redirections.entryPoint.permanent=true \
     --entryPoints.websecure.address=:443 \
+    --entryPoints.trusted.address=:8443 \
+    "--entryPoints.trusted.forwardedHeaders.trustedIPs=$gateway/32" \
     --providers.docker.exposedByDefault=false \
     "--providers.docker.network=$PROXY_NET" >/dev/null
 }
@@ -373,6 +378,22 @@ test_traefik_routes_api_and_web_and_redirects_http() {
   local redirect
   redirect="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --resolve "$DOMAIN:$HTTP_PORT:127.0.0.1" "http://$DOMAIN:$HTTP_PORT/calendar?x=1")"
   [[ "$redirect" =~ ^(301|308)\ https://zapys\.test/calendar\?x=1$ ]] || die "http redirect: $redirect"
+}
+
+stats_codes() { # stats_codes <port> <claimed address>: statuses of 61 requests, counted
+  curl -sk --max-time 5 --resolve "$DOMAIN:$1:127.0.0.1" -H "X-Real-Ip: $2" -H "X-Forwarded-For: $2" \
+    -o /dev/null -w '%{http_code}\n' "https://$DOMAIN:$1/api/stats?n=[1-61]" | sort | uniq -c | xargs
+}
+
+# rate-limiting spec «Адреса клієнта»: Traefik's defaults replace an address a
+# visitor claims; the address passed on by a trusted proxy is the one limited.
+test_rate_limit_uses_the_address_from_the_proxy() {
+  compose_up "$SHA_A"
+  assert_eq "$(readyz)" "200" "readyz via traefik"
+  assert_eq "$(stats_codes "$HTTPS_PORT" 203.0.113.5)" "61 200" "a claimed address must be replaced (here by the private gateway, not limited)"
+  assert_contains "$(dc logs api)" "rate limit is off" "warning about unknown visitors"
+  assert_eq "$(stats_codes "$TRUSTED_PORT" 203.0.113.5)" "60 200 1 429" "the visitor behind a trusted proxy is limited"
+  assert_eq "$(stats_codes "$TRUSTED_PORT" 203.0.113.6)" "60 200 1 429" "another visitor has a limit of their own"
 }
 
 # ---------------------------------------------------------------------------

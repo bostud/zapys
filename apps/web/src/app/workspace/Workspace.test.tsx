@@ -42,6 +42,7 @@ function renderAt(path: string, auth: AuthApi = authApi) {
         healthApi={{ isAlive: () => Promise.resolve(true) }}
         authApi={auth}
         organizationApi={organizationApi}
+        statsApi={{ portal: () => Promise.resolve({ users: 0, organizations: 0, records: 0 }) }}
       />
       <Location />
     </MemoryRouter>,

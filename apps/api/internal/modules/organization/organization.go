@@ -64,6 +64,9 @@ func (m *Module) ForUser(ctx context.Context, user identity.UserID) (Organizatio
 	return Organization{ID: string(org.ID), Currency: org.Currency, Location: loc}, nil
 }
 
+// Count returns how many organizations there are (portal-stats spec).
+func (m *Module) Count(ctx context.Context) (int64, error) { return m.svc.Count(ctx) }
+
 type orgCtxKey struct{}
 
 // WithOrg returns ctx carrying the request's organization, as

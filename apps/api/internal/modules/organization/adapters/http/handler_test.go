@@ -44,6 +44,8 @@ func (r *memRepo) ByOwner(_ context.Context, owner domain.OwnerID) (domain.Organ
 	return domain.Organization{}, domain.ErrNotFound
 }
 
+func (r *memRepo) Count(context.Context) (int64, error) { return int64(len(r.orgs)), nil }
+
 func (r *memRepo) Save(_ context.Context, o domain.Organization) (domain.Organization, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

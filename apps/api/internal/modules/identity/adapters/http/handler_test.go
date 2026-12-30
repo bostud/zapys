@@ -90,6 +90,8 @@ func (u *memUsers) Upsert(_ context.Context, p domain.Profile) (domain.User, err
 	return user, nil
 }
 
+func (*memUsers) Count(context.Context) (int64, error) { return 0, nil }
+
 func (u *memUsers) Get(_ context.Context, id domain.UserID) (domain.User, bool, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()

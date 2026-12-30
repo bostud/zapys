@@ -8,7 +8,7 @@ import (
 	"github.com/bostud/zapys/apps/api/internal/modules/calendar/domain"
 )
 
-// Repository stores records; every method is scoped to one organization.
+// Repository stores records; every method but Count is scoped to one organization.
 type Repository interface {
 	Insert(ctx context.Context, org domain.OrgID, d domain.Details) (domain.Record, error)
 	// Get, Save and Delete return domain.ErrNotFound for another org's id.
@@ -35,6 +35,10 @@ type Repository interface {
 	// LatestIncome returns up to limit of those visits, latest first and then
 	// by id downwards, and how many there are in total.
 	LatestIncome(ctx context.Context, org domain.OrgID, r domain.Range, now time.Time, limit int) ([]domain.Record, int, error)
+	// Count returns how many records all organizations have together, whatever
+	// their status: the public total of the portal (portal-stats spec), the
+	// only exception to the organization-data-access spec.
+	Count(ctx context.Context) (int64, error)
 }
 
 // DayAmount is a date's sum in minor units; Day is midnight UTC.

@@ -4,6 +4,8 @@ import type { User } from '../domain/user'
 export type AuthState =
   | { kind: 'checking' }
   | { kind: 'offline' }
+  /** The API answered, but not whether there is a session (e.g. 429 or 500). */
+  | { kind: 'failed' }
   | { kind: 'signedOut' }
   | { kind: 'signedIn'; user: User }
 

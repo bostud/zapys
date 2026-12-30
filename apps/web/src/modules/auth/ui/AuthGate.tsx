@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } fro
 import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { NetworkError, onUnauthenticated } from '../../../shared/api/client'
 import { SERVICE } from '../../../shared/routes'
+import { ErrorState } from '../../../shared/ui/states'
 import type { AuthApi } from '../application/ports'
 import { safeReturnTo } from '../application/signInUrl'
 import { AuthContext, type AuthState, SIGN_IN_PATH, useAuthContext } from './authContext'
@@ -19,10 +20,9 @@ export function AuthProvider({ api, children }: { api: AuthApi; children: ReactN
         if (active) setState(user ? { kind: 'signedIn', user } : { kind: 'signedOut' })
       },
       (err: unknown) => {
-        // Offline (or the API is down): keep the user out of the sign-in flow,
-        // which cannot work without the network anyway.
-        if (active)
-          setState(err instanceof NetworkError ? { kind: 'offline' } : { kind: 'signedOut' })
+        // No answer about the session (401 is one: me() returns null): keep the
+        // user out of the sign-in flow, they may well be signed in.
+        if (active) setState({ kind: err instanceof NetworkError ? 'offline' : 'failed' })
       },
     )
     return () => {
@@ -64,16 +64,19 @@ type RequireAuthProps = {
   children: ReactNode
   /** Rendered instead of the built-in offline state, e.g. inside the workspace frame. */
   offline?: (retry: () => void) => ReactNode
+  /** The portal's totals for the service page a guest sees. */
+  stats?: ReactNode
 }
 
-/** Renders children only for a signed-in user; otherwise sign-in or offline state. */
-export function RequireAuth({ children, offline }: RequireAuthProps) {
+/** Renders children only for a signed-in user; otherwise sign-in, offline or error state. */
+export function RequireAuth({ children, offline, stats }: RequireAuthProps) {
   const { state, retry } = useAuthContext()
   const location = useLocation()
   const [params] = useSearchParams()
   const onSignInRoute = location.pathname === SIGN_IN_PATH
   // Sign-in without a requested address leads into the workspace.
   const back = safeReturnTo(params.get('returnTo') ?? SERVICE)
+  const signInError = onSignInRoute ? params.get('error') : null
 
   switch (state.kind) {
     case 'checking':
@@ -93,11 +96,18 @@ export function RequireAuth({ children, offline }: RequireAuthProps) {
           </button>
         </section>
       )
+    case 'failed':
+      // A sign-in that has just failed is explained on its own page, even when
+      // the same trouble (a rate limit) keeps the session unknown.
+      if (signInError) return <SignInPage returnTo={back} error={signInError} stats={stats} />
+      return <ErrorState onRetry={retry} />
     case 'signedOut':
-      return onSignInRoute ? (
-        <SignInPage returnTo={back} error={params.get('error')} />
-      ) : (
-        <SignInPage returnTo={location.pathname + location.search} error={null} />
+      return (
+        <SignInPage
+          returnTo={onSignInRoute ? back : location.pathname + location.search}
+          error={signInError}
+          stats={stats}
+        />
       )
     case 'signedIn':
       return onSignInRoute ? <Navigate to={back} replace /> : children
@@ -106,11 +116,18 @@ export function RequireAuth({ children, offline }: RequireAuthProps) {
 
 /**
  * The portal root "/": the service page for everyone. A guest signs in to the
- * workspace; anyone else (signed in, still checking, offline) is led into it.
+ * workspace; anyone else (signed in, or not known yet) is led into it.
  */
-export function ServiceLanding() {
+export function ServiceLanding({ stats }: { stats?: ReactNode }) {
   const { state } = useAuthContext()
-  return <SignInPage returnTo={SERVICE} error={null} signedIn={state.kind !== 'signedOut'} />
+  return (
+    <SignInPage
+      returnTo={SERVICE}
+      error={null}
+      signedIn={state.kind !== 'signedOut'}
+      stats={stats}
+    />
+  )
 }
 
 /** Provider and gate in one, for a standalone protected subtree. */

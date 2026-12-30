@@ -75,6 +75,9 @@ func NewService(repo Repository, people People, services Services, now func() ti
 	return &Service{repo: repo, people: people, services: services, now: now}
 }
 
+// CountRecords returns how many records all organizations have together.
+func (s *Service) CountRecords(ctx context.Context) (int64, error) { return s.repo.Count(ctx) }
+
 func (s *Service) Create(ctx context.Context, org domain.OrgID, in NewRecord) (View, error) {
 	d := domain.Draft{PersonID: in.PersonID, ServiceID: in.ServiceID, StartsAt: in.StartsAt, Note: in.Note}
 	var fields []domain.FieldError

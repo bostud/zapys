@@ -43,8 +43,44 @@ for (const size of widths) {
       await expect(page.getByRole('heading', { name: 'Як почати' })).toBeVisible()
       await expect(page.getByRole('link', { name: 'Увійти через Google' })).toBeInViewport()
       await expect(page.locator('.steps__item')).toHaveCount(4)
+
+      const totals = page.getByRole('region', { name: 'Zapys у цифрах' })
+      await expect(totals.getByRole('term')).toHaveText(['Користувачів', 'Організацій', 'Записів'])
+      await expect(totals.getByRole('definition').first()).toHaveText(/^\d/)
+      const signInCard = (await page.locator('.sign-in').boundingBox())!
+      const totalsBox = (await totals.boundingBox())!
+      const steps = (await page.locator('.landing__start').boundingBox())!
+      expect(totalsBox.y).toBeGreaterThanOrEqual(signInCard.y + signInCard.height)
+      if (phone) {
+        expect(steps.y).toBeGreaterThanOrEqual(totalsBox.y + totalsBox.height)
+      } else {
+        // Under the sign-in card, beside «Як почати».
+        expect(totalsBox.x).toBeCloseTo(signInCard.x, 0)
+        expect(steps.x).toBeGreaterThanOrEqual(totalsBox.x + totalsBox.width)
+        expect(steps.y).toBeLessThanOrEqual(signInCard.y + 1)
+      }
+      // No label is cut off or spills out of its card.
+      for (const card of await totals.locator('.stat').all())
+        expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+
       await noHorizontalScroll(page)
       await shot(page, `landing-${size.name}`)
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await shot(page, `landing-${size.name}-dark`)
+    })
+
+    test('totals in the millions stay inside their cards', async ({ page }) => {
+      await page.route('**/api/stats', (route) =>
+        route.fulfill({ json: { users: 1284067, organizations: 1284067, records: 1284067 } }),
+      )
+      await page.goto('/')
+      const totals = page.getByRole('region', { name: 'Zapys у цифрах' })
+      await expect(totals.getByRole('definition')).toHaveText(Array(3).fill(/^1\s284\s067$/))
+      // The texts themselves: a card hides what spills only into its padding.
+      for (const text of await totals.locator('.stat > *').all())
+        expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      await noHorizontalScroll(page)
+      await shot(page, `landing-millions-${size.name}`)
     })
 
     test('home, calendar, person card and the sections fit the screen', async ({ page }) => {
