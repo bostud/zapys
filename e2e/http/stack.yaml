@@ -56,6 +56,15 @@ tests:
     expected_result:
       status_code: 403
 
+  # --- portal-stats ---------------------------------------------------------------
+  - test_unique_name: "portal-stats-anonymous"
+    name: "GET /api/stats is 200 without a session"
+    api_address: "@APP/api/stats"
+    method: "GET"
+    depends_on: ["api-readiness"]
+    expected_result:
+      status_code: 200
+
   # --- web-pwa-shell / container-runtime: web image served via edge -----------
   - test_unique_name: "web-index"
     name: "PWA shell index is served"

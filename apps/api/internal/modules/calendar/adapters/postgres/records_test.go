@@ -364,3 +364,26 @@ func TestIncome(t *testing.T) {
 		}
 	}
 }
+
+// portal-stats spec: every record of every organization, whatever its status
+// and time; deleted ones are gone.
+func TestRecords_CountIsPortalWide(t *testing.T) {
+	f := setup(t)
+	check := func(step string, want int64) {
+		t.Helper()
+		if n, err := f.repo.Count(ctx); err != nil || n != want {
+			t.Fatalf("%s: Count = %d, %v; want %d", step, n, err, want)
+		}
+	}
+	check("empty portal", 0)
+	now := time.Now()
+	f.add(t, f.a, f.olena, f.man, now.AddDate(0, 0, -7), 1)
+	f.add(t, f.a, f.olena, f.man, now.AddDate(0, 0, 7), 1)
+	f.cancel(t, f.add(t, f.a, f.olena, f.ped, now, 1))
+	gone := f.add(t, f.b, f.iryna, f.cut, now, 1)
+	check("past, future, cancelled and another organization's", 4)
+	if err := f.repo.Delete(ctx, f.b, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("after a deletion", 3)
+}

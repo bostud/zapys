@@ -50,6 +50,8 @@ func TestLoad_ValidEnvAppliesDefaults(t *testing.T) {
 			OIDCClientSecret: config.Secret("oidc-pass"),
 			SessionTTL:       720 * time.Hour,
 		},
+		Stats:     config.Stats{CacheTTL: time.Hour},
+		RateLimit: config.RateLimit{StatsPerMinute: 60, PerMinute: 600},
 	}
 	if cfg != want {
 		t.Fatalf("config mismatch\n got: %#v\nwant: %#v", cfg, want)
@@ -63,6 +65,9 @@ func TestLoad_ExplicitValues(t *testing.T) {
 	env["API_POSTGRES_MAX_CONNS"] = "25"
 	env["API_HEALTH_CHECK_TIMEOUT"] = "500ms"
 	env["API_LOG_LEVEL"] = "debug"
+	env["API_STATS_CACHE_TTL"] = "10m"
+	env["API_STATS_RATE_LIMIT_PER_MINUTE"] = "10"
+	env["API_RATE_LIMIT_PER_MINUTE"] = "1200"
 
 	cfg, err := config.Load(lookupFrom(env))
 	if err != nil {
@@ -70,7 +75,8 @@ func TestLoad_ExplicitValues(t *testing.T) {
 	}
 	if cfg.HTTP.Port != 9090 || cfg.HTTP.ShutdownTimeout != 5*time.Second ||
 		cfg.Postgres.MaxConns != 25 || cfg.Health.CheckTimeout != 500*time.Millisecond ||
-		cfg.Log.Level != slog.LevelDebug {
+		cfg.Log.Level != slog.LevelDebug || cfg.Stats.CacheTTL != 10*time.Minute ||
+		cfg.RateLimit != (config.RateLimit{StatsPerMinute: 10, PerMinute: 1200}) {
 		t.Fatalf("explicit values not applied: %#v", cfg)
 	}
 }
@@ -95,6 +101,7 @@ func TestLoad_InvalidValues(t *testing.T) {
 		"API_OIDC_ISSUER_URL":       "accounts.google.com",
 		"API_OIDC_BACKCHANNEL_URL":  "oidc:8080",
 		"API_SESSION_TTL":           "-1h",
+		"API_STATS_CACHE_TTL":       "25h",
 	}
 	for name, value := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -103,6 +110,17 @@ func TestLoad_InvalidValues(t *testing.T) {
 			_, err := config.Load(lookupFrom(env))
 			assertInvalidVars(t, err, name)
 		})
+	}
+}
+
+func TestLoad_RateLimitsMustBePositiveNumbers(t *testing.T) {
+	for _, name := range []string{"API_STATS_RATE_LIMIT_PER_MINUTE", "API_RATE_LIMIT_PER_MINUTE"} {
+		for _, value := range []string{"0", "-5", "many", "1.5"} {
+			env := validEnv()
+			env[name] = value
+			_, err := config.Load(lookupFrom(env))
+			assertInvalidVars(t, err, name)
+		}
 	}
 }
 
@@ -192,7 +210,8 @@ func TestVariables_ListsEveryVariable(t *testing.T) {
 	want := []string{
 		"API_HEALTH_CHECK_TIMEOUT", "API_HTTP_PORT", "API_HTTP_SHUTDOWN_TIMEOUT", "API_LOG_LEVEL",
 		"API_OIDC_BACKCHANNEL_URL", "API_OIDC_CLIENT_ID", "API_OIDC_CLIENT_SECRET", "API_OIDC_ISSUER_URL",
-		"API_POSTGRES_MAX_CONNS", "API_POSTGRES_URL", "API_PUBLIC_URL", "API_REDIS_URL", "API_SESSION_TTL",
+		"API_POSTGRES_MAX_CONNS", "API_POSTGRES_URL", "API_PUBLIC_URL", "API_RATE_LIMIT_PER_MINUTE",
+		"API_REDIS_URL", "API_SESSION_TTL", "API_STATS_CACHE_TTL", "API_STATS_RATE_LIMIT_PER_MINUTE",
 	}
 	got := config.Variables()
 	slices.Sort(got)

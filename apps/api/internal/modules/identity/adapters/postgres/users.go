@@ -52,6 +52,14 @@ func (u *Users) Get(ctx context.Context, id domain.UserID) (domain.User, bool, e
 	return user, true, nil
 }
 
+func (u *Users) Count(ctx context.Context) (int64, error) {
+	var n int64
+	if err := u.pool.QueryRow(ctx, "SELECT count(*) FROM identity.users").Scan(&n); err != nil {
+		return 0, fmt.Errorf("count users: %w", err)
+	}
+	return n, nil
+}
+
 func scanUser(row pgx.Row) (domain.User, error) {
 	var (
 		user domain.User

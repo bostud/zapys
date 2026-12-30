@@ -136,6 +136,10 @@ func (m *Module) LatestIncome(ctx context.Context, orgID string, from, to time.T
 	return out, total, nil
 }
 
+// CountRecords returns how many records all organizations have together,
+// whatever their status (portal-stats spec).
+func (m *Module) CountRecords(ctx context.Context) (int64, error) { return m.svc.CountRecords(ctx) }
+
 func ids[T ~string](in []string) []T {
 	out := make([]T, len(in))
 	for i, s := range in {

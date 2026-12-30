@@ -298,3 +298,11 @@ func (r *Records) LatestIncome(ctx context.Context, org domain.OrgID, rg domain.
 	}
 	return recs, total, nil
 }
+
+func (r *Records) Count(ctx context.Context) (int64, error) {
+	var n int64
+	if err := r.pool.QueryRow(ctx, "SELECT count(*) FROM calendar.records").Scan(&n); err != nil {
+		return 0, fmt.Errorf("count records: %w", err)
+	}
+	return n, nil
+}

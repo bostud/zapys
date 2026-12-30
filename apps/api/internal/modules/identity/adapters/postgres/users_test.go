@@ -107,3 +107,21 @@ func TestUsers_ConcurrentFirstSignInCreatesOneUser(t *testing.T) {
 		t.Fatalf("rows = %d, err = %v", rows, err)
 	}
 }
+
+// portal-stats spec: everyone who has signed in at least once, once.
+func TestUsers_Count(t *testing.T) {
+	users := postgres.NewUsers(migratedPool(t))
+	check := func(step string, want int64) {
+		t.Helper()
+		if n, err := users.Count(ctx); err != nil || n != want {
+			t.Fatalf("%s: Count = %d, %v; want %d", step, n, err, want)
+		}
+	}
+	check("empty portal", 0)
+	for _, sub := range []string{"google-1", "google-2", "google-1"} {
+		if _, err := users.Upsert(ctx, profile(sub, "Олена")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("two users, one signed in twice", 2)
+}

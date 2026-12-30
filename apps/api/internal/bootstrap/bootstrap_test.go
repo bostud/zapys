@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,6 +31,12 @@ func newApp(t *testing.T, pgURL, redisURL string, idp *testinfra.OIDCProvider, m
 
 func newAppWithLog(t *testing.T, pgURL, redisURL string, idp *testinfra.OIDCProvider, migrate bool, log *slog.Logger) http.Handler {
 	t.Helper()
+	return newAppWithEnv(t, pgURL, redisURL, idp, migrate, log, nil)
+}
+
+// newAppWithEnv is the app with extra variables on top of the usual ones.
+func newAppWithEnv(t *testing.T, pgURL, redisURL string, idp *testinfra.OIDCProvider, migrate bool, log *slog.Logger, extra map[string]string) http.Handler {
+	t.Helper()
 	env := map[string]string{
 		"API_POSTGRES_URL":         pgURL,
 		"API_REDIS_URL":            redisURL,
@@ -39,6 +46,7 @@ func newAppWithLog(t *testing.T, pgURL, redisURL string, idp *testinfra.OIDCProv
 		"API_OIDC_CLIENT_SECRET":   idp.ClientSecret,
 		"API_HEALTH_CHECK_TIMEOUT": "200ms",
 	}
+	maps.Copy(env, extra)
 	cfg, err := config.Load(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
 	if err != nil {
 		t.Fatal(err)
@@ -98,6 +106,7 @@ func TestRoutes_AnonymousAccess(t *testing.T) {
 	}{
 		{"GET", "/api/healthz", "", http.StatusOK},
 		{"GET", "/api/readyz", "", http.StatusServiceUnavailable}, // not 401: health stays public
+		{"GET", "/api/stats", "", http.StatusInternalServerError}, // not 401: the counts are public
 		{"GET", "/api/auth/google/start", "", http.StatusFound},
 		{"GET", "/api/auth/google/callback?state=x&code=y", "", http.StatusFound},
 		{"GET", "/api/me", "", http.StatusUnauthorized},
