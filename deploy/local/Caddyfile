@@ -1,7 +1,10 @@
 # Local edge: same routing as Traefik on the VPS (labels in deploy/compose.yaml), plain HTTP.
 :80 {
 	handle /api/* {
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			# Like Traefik: the visitor's address, never the one a client claims.
+			header_up X-Real-Ip {remote_host}
+		}
 	}
 	handle {
 		reverse_proxy web:8080

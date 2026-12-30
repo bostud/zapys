@@ -53,7 +53,7 @@ flowchart LR
    - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_PASSWORD`. Паролі генеруються як `openssl rand -hex 32`, бо вони вставляються в URL підключення і мають бути URL-безпечними;
    - `API_LOG_LEVEL=info`;
    - вхід: `API_PUBLIC_URL=https://<домен>`, `API_OIDC_ISSUER_URL=https://accounts.google.com`, `API_OIDC_CLIENT_ID` і `API_OIDC_CLIENT_SECRET` з OAuth client (див. [Вхід через Google](#вхід-через-google)). `API_OIDC_BACKCHANNEL_URL` не задавати;
-   - за потреби: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово 3);
+   - за потреби: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово 3), `API_STATS_CACHE_TTL`, `API_STATS_RATE_LIMIT_PER_MINUTE`, `API_RATE_LIMIT_PER_MINUTE` (див. [Ліміт запитів](#ліміт-запитів));
    - `ZAPYS_NAME`, `PROXY_NETWORK` і `WEB_ENVIRONMENT` не задавати;
    - доступ: роль `roles/secretmanager.secretAccessor` на `zapys-env` лише для `principal://…/workloadIdentityPools/github/subject/repo:bostud@25035960/zapys@1487626443:environment:production`, тобто для job-ів zapys в environment `production`.
 
@@ -98,6 +98,31 @@ OAuth client створюється в тому самому Google Cloud projec
 Ротація client secret: у client-і **Add secret** → нова версія `zapys-env` з новим секретом → розгортання → у client-і вимкнути й видалити старий секрет.
 
 Якщо після розгортання вхід завершується `/sign-in?error=failed` або Google показує `redirect_uri_mismatch`, перевірте в `docker compose logs api`, чи redirect URI у Google точно збігається з `API_PUBLIC_URL` + `/api/auth/google/callback`. `Error 403: access_denied` з повідомленням про неперевірений застосунок означає, що він досі в статусі *Testing*.
+
+## Ліміт запитів
+
+API рахує запити з кожної IP-адреси за хвилину. Понад ліміт відповідає `429` із заголовком `Retry-After`, а вхід повертає на сторінку входу з поясненням. `/api/healthz` і `/api/readyz` не обмежуються.
+
+| Змінна | Типово | Що обмежує |
+|---|---|---|
+| `API_STATS_RATE_LIMIT_PER_MINUTE` | `60` | `GET /api/stats`, цифри на головній |
+| `API_RATE_LIMIT_PER_MINUTE` | `600` | решта `/api/`, разом для всіх користувачів за однією адресою (близько 85 відкриттів головної робочого простору за хвилину) |
+| `API_STATS_CACHE_TTL` | `1h` | скільки API тримає цифри в пам'яті, не звертаючись до бази (щонайбільше `24h`) |
+
+Лічильники живуть у пам'яті API і зникають після перезапуску. Від розподіленої атаки з тисяч адрес ліміт не захищає.
+
+Адресу відвідувача API бере із заголовка `X-Real-Ip`, який записує Traefik. Якщо перед Traefik стоїть ще один проксі (nginx), Traefik має йому довіряти, інакше API бачить лише адресу Docker-мережі. Приватних адрес API не обмежує, щоб не заблокувати всіх відвідувачів одразу. Тоді ліміт не діє, а в лозі щонайбільше раз на годину з'являється:
+
+```
+rate limit is off: the proxy does not pass the visitor's address in X-Real-Ip
+```
+
+Що налаштувати за nginx: [first-deploy.md §6](first-deploy.md#6-міст-nginx--traefik-лише-якщо-80443-тримає-nginx).
+
+Перевірка зі своєї машини, не із сервера:
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' "https://<домен>/api/stats?n=[1-61]" | sort | uniq -c   # 60 × 200, 1 × 429
+```
 
 ## Налаштування GitHub
 
@@ -198,7 +223,8 @@ $dc start api web
   - ротація (типово 3, значення в одинарних лапках, як вони записані в `zapys-env`);
   - збереження даних після повторного розгортання й `down -v`;
   - відсутність портів на хості, недоторканність сусідніх контейнерів;
-  - маршрутизація Traefik `/api/` → api, решта → web, HTTP → HTTPS.
+  - маршрутизація Traefik `/api/` → api, решта → web, HTTP → HTTPS;
+  - ліміт запитів: підроблена адреса замінюється, адреса від довіреного проксі обмежується.
 
   Потрібен лише Docker; запускати не від root.
 
