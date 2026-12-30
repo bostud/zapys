@@ -235,8 +235,9 @@ main {
 .landing__stats .stat dt {
   font-size: 0.75rem;
 }
+/* Seven digits fit a third of any screen from 320 px up. */
 .landing__stats .stat dd {
-  font-size: 1.35rem;
+  font-size: clamp(1rem, 4.6vw, 1.25rem);
 }
 .steps {
   display: grid;
