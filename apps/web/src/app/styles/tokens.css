@@ -19,6 +19,8 @@
   --color-success: #166534;
   --color-cancelled-bg: #e5e7eb;
   --color-cancelled-text: #4b5563;
+  --color-income: #0e8a6e;
+  --color-expense: #d9661a;
 
   --event-0-bg: #d3f0e4;
   --event-0-edge: #2f9e6e;
@@ -85,6 +87,8 @@
   --color-success: #4ade80;
   --color-cancelled-bg: #2c2840;
   --color-cancelled-text: #b7b1c9;
+  --color-income: #2fa58b;
+  --color-expense: #d97a34;
 
   --event-0-bg: #123a2e;
   --event-0-edge: #3fbf8a;

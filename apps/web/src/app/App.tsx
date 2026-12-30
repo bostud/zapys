@@ -14,6 +14,8 @@ import {
   RequireOrganization,
 } from '../modules/organization/ui/OrganizationGate'
 import { OrganizationName } from '../modules/organization/ui/OrganizationName'
+import type { StatsApi } from '../modules/stats/application/ports'
+import { PortalStats } from '../modules/stats/ui/PortalStats'
 import { createQueryClient } from '../shared/api/queryClient'
 import { servicePath } from '../shared/routes'
 import { ThemeProvider } from '../shared/theme/ThemeProvider'
@@ -30,9 +32,10 @@ type Props = {
   healthApi: HealthApi
   authApi: AuthApi
   organizationApi: OrganizationApi
+  statsApi: StatsApi
 }
 
-export function App({ config, healthApi, authApi, organizationApi }: Props) {
+export function App({ config, healthApi, authApi, organizationApi, statsApi }: Props) {
   // One in-memory server-state cache per app instance (never persisted).
   const [queryClient] = useState(createQueryClient)
   // The theme belongs to the browser, not the session (theme-preference spec).
@@ -43,6 +46,7 @@ export function App({ config, healthApi, authApi, organizationApi }: Props) {
         healthApi={healthApi}
         authApi={authApi}
         organizationApi={organizationApi}
+        statsApi={statsApi}
         queryClient={queryClient}
       />
     </ThemeProvider>
@@ -54,6 +58,7 @@ function Portal({
   healthApi,
   authApi,
   organizationApi,
+  statsApi,
   queryClient,
 }: Props & { queryClient: ReturnType<typeof createQueryClient> }) {
   if (config instanceof Error) {
@@ -68,6 +73,7 @@ function Portal({
     )
   }
 
+  const stats = <PortalStats api={statsApi} />
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider api={authApi}>
@@ -97,13 +103,16 @@ function Portal({
             <main>
               <ConnectionIndicator api={healthApi} />
               <Routes>
-                <Route index element={<ServiceLanding />} />
+                <Route index element={<ServiceLanding stats={stats} />} />
                 {/* Signs a guest in, or sends a signed-in user on to returnTo. */}
-                <Route path={SIGN_IN_PATH} element={<RequireAuth>{null}</RequireAuth>} />
+                <Route
+                  path={SIGN_IN_PATH}
+                  element={<RequireAuth stats={stats}>{null}</RequireAuth>}
+                />
                 <Route
                   path="/service/*"
                   element={
-                    <RequireAuth offline={offlineWorkspace}>
+                    <RequireAuth offline={offlineWorkspace} stats={stats}>
                       <RequireOrganization offline={offlineWorkspace}>
                         <WorkspaceRoutes organizationApi={organizationApi} />
                       </RequireOrganization>

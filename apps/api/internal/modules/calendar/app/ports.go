@@ -8,7 +8,7 @@ import (
 	"github.com/bostud/zapys/apps/api/internal/modules/calendar/domain"
 )
 
-// Repository stores records; every method is scoped to one organization.
+// Repository stores records; every method but Count is scoped to one organization.
 type Repository interface {
 	Insert(ctx context.Context, org domain.OrgID, d domain.Details) (domain.Record, error)
 	// Get, Save and Delete return domain.ErrNotFound for another org's id.
@@ -29,6 +29,22 @@ type Repository interface {
 	// Summary splits the scheduled records starting in r into finished
 	// (domain.Record.IsFinished at now) and upcoming ones.
 	Summary(ctx context.Context, org domain.OrgID, r domain.Range, now time.Time) (domain.Summary, error)
+	// IncomeByDay sums the paid visits (domain.Record.IsVisit at now, price
+	// above zero) starting in r per date in loc; days without any are absent.
+	IncomeByDay(ctx context.Context, org domain.OrgID, r domain.Range, now time.Time, loc *time.Location) ([]DayAmount, error)
+	// LatestIncome returns up to limit of those visits, latest first and then
+	// by id downwards, and how many there are in total.
+	LatestIncome(ctx context.Context, org domain.OrgID, r domain.Range, now time.Time, limit int) ([]domain.Record, int, error)
+	// Count returns how many records all organizations have together, whatever
+	// their status: the public total of the portal (portal-stats spec), the
+	// only exception to the organization-data-access spec.
+	Count(ctx context.Context) (int64, error)
+}
+
+// DayAmount is a date's sum in minor units; Day is midnight UTC.
+type DayAmount struct {
+	Day    time.Time
+	Amount int64
 }
 
 // VisitStats is a person's visits: services, distinct days, the last one.

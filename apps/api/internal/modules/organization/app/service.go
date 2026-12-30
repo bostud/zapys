@@ -16,6 +16,8 @@ type Repository interface {
 	ByOwner(ctx context.Context, owner domain.OwnerID) (domain.Organization, error)
 	// Save writes name and time zone; the currency column is never updated.
 	Save(ctx context.Context, o domain.Organization) (domain.Organization, error)
+	// Count returns how many organizations there are.
+	Count(ctx context.Context) (int64, error)
 }
 
 // Service implements the organization use cases.
@@ -44,6 +46,9 @@ func (s *Service) Get(ctx context.Context, owner domain.OwnerID) (domain.Organiz
 	}
 	return org, nil
 }
+
+// Count returns how many organizations there are on the portal.
+func (s *Service) Count(ctx context.Context) (int64, error) { return s.repo.Count(ctx) }
 
 // Update changes name and/or time zone of the owner's organization.
 func (s *Service) Update(ctx context.Context, owner domain.OwnerID, in domain.UpdateInput) (domain.Organization, error) {

@@ -262,3 +262,47 @@ func (r *Records) Summary(ctx context.Context, org domain.OrgID, rg domain.Range
 	}
 	return s, nil
 }
+
+// income is a paid visit in a range; its arguments are $1 to $4.
+const income = `organization_id = $1 AND starts_at >= $2 AND starts_at < $3 AND price_minor > 0 AND ` + visit + `$4`
+
+func (r *Records) IncomeByDay(ctx context.Context, org domain.OrgID, rg domain.Range, now time.Time, loc *time.Location) ([]app.DayAmount, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT (starts_at AT TIME ZONE $5)::date AS day, sum(price_minor)::bigint
+		  FROM calendar.records WHERE `+income+` GROUP BY day ORDER BY day`,
+		string(org), rg.From, rg.To, now, loc.String())
+	if err != nil {
+		return nil, fmt.Errorf("income by day: %w", err)
+	}
+	days, err := pgx.CollectRows(rows, pgx.RowToStructByPos[app.DayAmount])
+	if err != nil {
+		return nil, fmt.Errorf("income by day: %w", err)
+	}
+	return days, nil
+}
+
+func (r *Records) LatestIncome(ctx context.Context, org domain.OrgID, rg domain.Range, now time.Time, limit int) ([]domain.Record, int, error) {
+	args := []any{string(org), rg.From, rg.To, now}
+	var total int
+	if err := r.pool.QueryRow(ctx, "SELECT count(*) FROM calendar.records WHERE "+income, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count income: %w", err)
+	}
+	rows, err := r.pool.Query(ctx, "SELECT "+columns+" FROM calendar.records WHERE "+income+
+		" ORDER BY starts_at DESC, id DESC LIMIT $5", append(args, limit)...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("latest income: %w", err)
+	}
+	recs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Record, error) { return scan(row) })
+	if err != nil {
+		return nil, 0, fmt.Errorf("latest income: %w", err)
+	}
+	return recs, total, nil
+}
+
+func (r *Records) Count(ctx context.Context) (int64, error) {
+	var n int64
+	if err := r.pool.QueryRow(ctx, "SELECT count(*) FROM calendar.records").Scan(&n); err != nil {
+		return 0, fmt.Errorf("count records: %w", err)
+	}
+	return n, nil
+}

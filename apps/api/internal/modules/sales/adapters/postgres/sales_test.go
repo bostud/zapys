@@ -265,3 +265,41 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 		t.Fatalf("B stats = %+v, %v", stats, err)
 	}
 }
+
+// finance: completed sales as income, free ones left out.
+func TestIncome(t *testing.T) {
+	e := setup(t)
+	kyiv, _ := time.LoadLocation("Europe/Kyiv")
+	at := func(d, h int) time.Time { return time.Date(2026, 5, d, h, 0, 0, 0, kyiv) }
+	day := e.sell(t, e.a, e.olena, at(13, 12))
+	// 22:30 UTC on the 13th is the 14th in Kyiv.
+	night := e.sell(t, e.a, e.iryna, time.Date(2026, 5, 13, 22, 30, 0, 0, time.UTC))
+	cancelled := e.sell(t, e.a, e.olena, at(14, 10))
+	if err := e.repo.SetCancelled(ctx, e.a, cancelled.ID, at(14, 11)); err != nil {
+		t.Fatal(err)
+	}
+	e.sell(t, e.a, e.olena, at(15, 0))  // after the range
+	e.sell(t, e.b, e.olena, at(14, 12)) // another organization
+	free := e.sell(t, e.a, e.olena, at(14, 13))
+	if _, err := e.pool.Exec(ctx, `UPDATE sales.sales SET discount_kind = 'final_price', discount_percent = NULL,
+		discount_minor = subtotal_minor, final_minor = 0 WHERE id = $1`, string(free.ID)); err != nil {
+		t.Fatal(err)
+	}
+	rng := app.Range{From: at(13, 0), To: at(15, 0)}
+
+	days, err := e.repo.IncomeByDay(ctx, e.a, rng, kyiv)
+	if err != nil || len(days) != 2 || days[0].Amount != 49500 || days[1].Amount != 49500 ||
+		!days[0].Day.Equal(time.Date(2026, 5, 13, 0, 0, 0, 0, time.UTC)) || !days[1].Day.Equal(time.Date(2026, 5, 14, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("by day = %+v %v", days, err)
+	}
+	list, total, err := e.repo.LatestIncome(ctx, e.a, rng, 10)
+	if err != nil || total != 2 || len(list) != 2 {
+		t.Fatalf("latest = %+v total %d %v", list, total, err)
+	}
+	if list[0].ID != night.ID || list[0].PersonID != e.iryna || list[0].Final != 49500 || list[1].ID != day.ID {
+		t.Fatalf("latest = %+v", list)
+	}
+	if list, total, err := e.repo.LatestIncome(ctx, e.a, rng, 1); err != nil || total != 2 || len(list) != 1 || list[0].ID != night.ID {
+		t.Fatalf("latest one = %+v total %d %v", list, total, err)
+	}
+}

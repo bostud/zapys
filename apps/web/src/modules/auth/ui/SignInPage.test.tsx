@@ -27,6 +27,7 @@ describe('SignInPage', () => {
   it.each([
     ['cancelled', /вхід скасовано/i],
     ['email_unverified', /email .* не підтверджено/i],
+    ['rate_limited', /забагато спроб/i],
     ['failed', /не вдалося увійти/i],
     ['something_new', /не вдалося увійти/i],
   ])('explains ?error=%s', (code, message) => {

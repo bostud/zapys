@@ -64,7 +64,30 @@ func (t *Time) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// Date is a calendar date request field (YYYY-MM-DD); Value is its midnight
+// in UTC.
+type Date struct {
+	presence
+	Value time.Time
+}
+
+func (d *Date) UnmarshalJSON(b []byte) error {
+	*d = Date{presence: presence{Present: true}}
+	if bytes.Equal(b, []byte("null")) {
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		d.Bad = true
+		return nil
+	}
+	v, err := time.Parse(time.DateOnly, s)
+	d.Value, d.Set, d.Bad = v, err == nil, err != nil
+	return nil
+}
+
 var (
 	_ json.Unmarshaler = (*Int)(nil)
 	_ json.Unmarshaler = (*Time)(nil)
+	_ json.Unmarshaler = (*Date)(nil)
 )

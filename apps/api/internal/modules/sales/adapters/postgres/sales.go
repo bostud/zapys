@@ -229,6 +229,46 @@ func (r *Sales) Profit(ctx context.Context, org domain.OrgID, rng app.Range) (in
 	return sum, nil
 }
 
+// income is a paid completed sale in a range; its arguments are $1 to $3.
+const income = `organization_id = $1 AND sold_at >= $2 AND sold_at < $3 AND status = 'completed' AND final_minor > 0`
+
+func (r *Sales) IncomeByDay(ctx context.Context, org domain.OrgID, rng app.Range, loc *time.Location) ([]app.DayAmount, error) {
+	rows, err := r.db(ctx).Query(ctx, `
+		SELECT (sold_at AT TIME ZONE $4)::date AS day, sum(final_minor)::bigint
+		  FROM sales.sales WHERE `+income+` GROUP BY day ORDER BY day`,
+		string(org), rng.From, rng.To, loc.String())
+	if err != nil {
+		return nil, fmt.Errorf("income by day: %w", err)
+	}
+	days, err := pgx.CollectRows(rows, pgx.RowToStructByPos[app.DayAmount])
+	if err != nil {
+		return nil, fmt.Errorf("income by day: %w", err)
+	}
+	return days, nil
+}
+
+func (r *Sales) LatestIncome(ctx context.Context, org domain.OrgID, rng app.Range, limit int) ([]app.IncomeSale, int, error) {
+	args := []any{string(org), rng.From, rng.To}
+	var total int
+	if err := r.db(ctx).QueryRow(ctx, "SELECT count(*) FROM sales.sales WHERE "+income, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count income: %w", err)
+	}
+	rows, err := r.db(ctx).Query(ctx, "SELECT id::text, person_id::text, sold_at, final_minor FROM sales.sales WHERE "+income+
+		" ORDER BY sold_at DESC, id DESC LIMIT $4", append(args, limit)...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("latest income: %w", err)
+	}
+	sales, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (app.IncomeSale, error) {
+		var s app.IncomeSale
+		err := row.Scan(&s.ID, &s.PersonID, &s.At, &s.Final)
+		return s, err
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("latest income: %w", err)
+	}
+	return sales, total, nil
+}
+
 func scan(row pgx.Row) (domain.Sale, error) {
 	var s domain.Sale
 	var kind, status string

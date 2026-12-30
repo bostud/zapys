@@ -78,6 +78,8 @@ func (f *fakeUsers) Get(_ context.Context, id domain.UserID) (domain.User, bool,
 	return domain.User{}, false, nil
 }
 
+func (f *fakeUsers) Count(context.Context) (int64, error) { return int64(len(f.bySubject)), nil }
+
 // fakeProvider issues codes for profiles and checks that the code exchange
 // sees the verifier and nonce bound to the authorization request.
 type fakeProvider struct {

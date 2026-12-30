@@ -14,12 +14,15 @@ import (
 
 	"github.com/bostud/zapys/apps/api/internal/config"
 	"github.com/bostud/zapys/apps/api/internal/modules/calendar"
+	"github.com/bostud/zapys/apps/api/internal/modules/expenses"
+	"github.com/bostud/zapys/apps/api/internal/modules/finance"
 	"github.com/bostud/zapys/apps/api/internal/modules/health"
 	"github.com/bostud/zapys/apps/api/internal/modules/identity"
 	"github.com/bostud/zapys/apps/api/internal/modules/organization"
 	"github.com/bostud/zapys/apps/api/internal/modules/people"
 	"github.com/bostud/zapys/apps/api/internal/modules/sales"
 	"github.com/bostud/zapys/apps/api/internal/modules/services"
+	"github.com/bostud/zapys/apps/api/internal/modules/stats"
 	"github.com/bostud/zapys/apps/api/internal/modules/storage"
 	"github.com/bostud/zapys/apps/api/internal/platform/httpserver"
 	"github.com/bostud/zapys/apps/api/internal/platform/postgres"
@@ -53,10 +56,13 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 }
 
 // routes builds the API's HTTP surface:
-//   - public: health and sign-in (user-auth spec, "Захищені ендпоінти API");
+//   - public: health, sign-in and the portal's totals (user-auth spec,
+//     "Захищені ендпоінти API");
 //   - everything else under /api/ requires a session, so unknown routes answer
 //     401 to anonymous clients and 404 only once signed in;
-//   - state-changing requests must come from the portal's own origin (CSRF).
+//   - state-changing requests must come from the portal's own origin (CSRF);
+//   - requests of one client address are limited before anything else runs
+//     (rate-limiting spec).
 func routes(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, rdb *goredis.Client) http.Handler {
 	public := http.NewServeMux()
 	health.New(health.Deps{Postgres: pool, Redis: rdb, CheckTimeout: cfg.Health.CheckTimeout}).RegisterHTTP(public)
@@ -82,15 +88,48 @@ func routes(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, rdb *goredi
 	org := organization.New(organization.Deps{Postgres: pool, Log: log})
 	org.RegisterHTTP(protected)
 
-	// Organization data (people, calendar, services, storage, sales): every
-	// request runs as the user's organization, which only the session decides.
+	// Organization data (people, calendar, services, storage, sales, expenses,
+	// finance): every request runs as the user's organization, which only the session decides.
 	data := http.NewServeMux()
 	protected.Handle("/api/", org.RequireOrganization(data))
 
-	registerData(data, pool, log)
+	cal := registerData(data, pool, log)
 	public.Handle("/api/", id.RequireUser(protected))
 
-	return httpserver.RequireSameOrigin(cfg.Auth.PublicURL, public)
+	stats.New(stats.Deps{
+		Log: log, CacheTTL: cfg.Stats.CacheTTL,
+		Users: id.CountUsers, Organizations: org.Count, Records: cal.CountRecords,
+	}).RegisterHTTP(public)
+
+	return limitRequests(cfg, log, httpserver.RequireSameOrigin(cfg.Auth.PublicURL, public))
+}
+
+// limitRequests puts the rate limits in front of the whole API: one for the
+// public totals, one for everything else, none for the health checks.
+func limitRequests(cfg config.Config, log *slog.Logger, next http.Handler) http.Handler {
+	totals := httpserver.NewLimiter(cfg.RateLimit.StatsPerMinute)
+	rest := httpserver.NewLimiter(cfg.RateLimit.PerMinute)
+	return httpserver.RateLimit(httpserver.RateLimitOptions{
+		LimiterFor: func(r *http.Request) *httpserver.Limiter {
+			switch r.URL.Path {
+			case "/api/healthz", "/api/readyz":
+				return nil
+			case "/api/stats":
+				return totals
+			}
+			return rest
+		},
+		RedirectFor: func(r *http.Request) string {
+			switch r.URL.Path {
+			case identity.StartPath, identity.RedirectPath:
+				return "/sign-in?error=rate_limited"
+			}
+			return ""
+		},
+		// The portal is on the internet exactly when it is served over HTTPS.
+		Internet: cfg.Auth.SecureCookies(),
+		Log:      log,
+	}, next)
 }
 
 // Handler is the API's root HTTP handler (without the logging middleware the
@@ -117,8 +156,9 @@ func Migrate(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 }
 
 // registerData wires the organization data modules to each other (ADR-0003:
-// only here) and mounts their endpoints on data.
-func registerData(data *http.ServeMux, pool *pgxpool.Pool, log *slog.Logger) {
+// only here) and mounts their endpoints on data. It returns the calendar,
+// whose records the portal's totals count.
+func registerData(data *http.ServeMux, pool *pgxpool.Pool, log *slog.Logger) *calendar.Module {
 	ppl := people.New(people.Deps{Postgres: pool, Log: log})
 	ppl.RegisterHTTP(data)
 	svcs := services.New(services.Deps{Postgres: pool, Log: log})
@@ -141,4 +181,12 @@ func registerData(data *http.ServeMux, pool *pgxpool.Pool, log *slog.Logger) {
 	// Sales are the sales source of people and storage.
 	ppl.SetActivitySources(nil, peopleSales{sold})
 	stock.SetSalesSource(storageSales{sold})
+	spent := expenses.New(expenses.Deps{Postgres: pool, Log: log})
+	spent.RegisterHTTP(data)
+	finance.New(finance.Deps{
+		Log:      log,
+		Income:   []finance.IncomeSource{financeVisits{cal}, financeSales{sold}},
+		Expenses: financeExpenses{spent},
+	}).RegisterHTTP(data)
+	return cal
 }

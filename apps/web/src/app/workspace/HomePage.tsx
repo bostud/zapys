@@ -21,6 +21,8 @@ const tints: Record<string, { bg: string; ink: string }> = {
   services: tint(0),
   storage: tint(3),
   sales: tint(4),
+  expenses: tint(5),
+  finance: tint(6),
   settings: { bg: 'var(--color-cancelled-bg)', ink: 'var(--color-cancelled-text)' },
 }
 

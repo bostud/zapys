@@ -43,6 +43,18 @@ export const SalesIcon = () => (
     <path d="M9 8h6M9 12h6M9 16h3" />
   </svg>
 )
+export const ExpensesIcon = () => (
+  <svg {...common}>
+    <path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3M4 7.5A2.5 2.5 0 0 1 6.5 5H17v3M4 7.5A1.5 1.5 0 0 0 5.5 8H19a1 1 0 0 1 1 1v3" />
+    <path d="M21 12h-4a2 2 0 0 0 0 4h4z" />
+  </svg>
+)
+export const FinanceIcon = () => (
+  <svg {...common}>
+    <path d="M3 21h18" />
+    <path d="M5 17v-6h3v6zM10.5 17V4h3v13zM16 17V8h3v9z" />
+  </svg>
+)
 export const HomeIcon = () => (
   <svg {...common}>
     <path d="M3 10.5 12 3l9 7.5" />

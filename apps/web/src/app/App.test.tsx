@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfigError } from '../config'
 import type { AuthApi } from '../modules/auth/application/ports'
 import type { OrganizationApi } from '../modules/organization/application/ports'
-import { NetworkError } from '../shared/api/client'
+import type { StatsApi } from '../modules/stats/application/ports'
+import { ApiError, NetworkError } from '../shared/api/client'
 import { App } from './App'
 
 vi.mock('virtual:pwa-register/react', () => ({
@@ -23,6 +24,10 @@ const signedOut: AuthApi = { me: () => Promise.resolve(null), logout: () => Prom
 const offline: AuthApi = {
   me: () => Promise.reject(new NetworkError('offline')),
   logout: () => Promise.resolve(),
+}
+
+const totals: StatsApi = {
+  portal: () => Promise.resolve({ users: 1234, organizations: 87, records: 15020 }),
 }
 
 const studio = {
@@ -52,6 +57,7 @@ function renderApp(props: Partial<Parameters<typeof App>[0]> = {}, path = '/serv
         healthApi={alive}
         authApi={signedIn}
         organizationApi={hasOrganization}
+        statsApi={totals}
         {...props}
       />
       <Location />
@@ -177,6 +183,65 @@ describe('App addresses', () => {
     renderApp({ authApi: signedOut }, '/unknown')
     expect(await screen.findByRole('heading', { name: 'Сторінку не знайдено' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'На головну' })).toHaveAttribute('href', '/')
+  })
+})
+
+// service-landing spec «Портал у цифрах».
+describe('App portal totals', () => {
+  const block = () => screen.findByRole('region', { name: 'Zapys у цифрах' })
+
+  it.each([
+    ['a guest at /', signedOut, '/'],
+    ['a guest on a workspace address', signedOut, '/service/people'],
+    ['a signed-in user at /', signedIn, '/'],
+  ])('are shown to %s', async (_, authApi, path) => {
+    renderApp({ authApi }, path)
+    expect(within(await block()).getByText('Записів')).toBeInTheDocument()
+    // Testing Library reads the non-breaking space as a plain one.
+    expect(await screen.findByText('15 020')).toBeInTheDocument()
+  })
+
+  it('stay out of the workspace', async () => {
+    renderApp({}, '/service')
+    await screen.findByRole('list', { name: 'Модулі' })
+    expect(screen.queryByRole('region', { name: 'Zapys у цифрах' })).not.toBeInTheDocument()
+  })
+
+  it('stand between the main button and «Як почати»', async () => {
+    renderApp({ authApi: signedOut }, '/')
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const stats = await block()
+    expect(follows(screen.getByRole('link', { name: /Увійти|Відкрити/ }), stats)).toBe(true)
+    expect(follows(stats, screen.getByRole('heading', { name: 'Як почати' }))).toBe(true)
+  })
+
+  it('arrive even if the session turns out to be missing after they were asked for', async () => {
+    let answerTotals: (totals: Awaited<ReturnType<StatsApi['portal']>>) => void = () => {}
+    let answerSession: (user: null) => void = () => {}
+    renderApp(
+      {
+        authApi: { ...signedOut, me: () => new Promise((resolve) => (answerSession = resolve)) },
+        statsApi: { portal: () => new Promise((resolve) => (answerTotals = resolve)) },
+      },
+      '/',
+    )
+    await block()
+    await act(async () => answerSession(null))
+    expect(await screen.findByRole('link', { name: 'Увійти через Google' })).toBeInTheDocument()
+    await act(async () => answerTotals({ users: 3, organizations: 2, records: 5 }))
+    expect(within(await block()).getByText('5')).toBeInTheDocument()
+  })
+
+  it('leave the rest of the page alone when they fail', async () => {
+    const failing = { portal: () => Promise.reject(new ApiError(500, 'internal', '')) }
+    renderApp({ authApi: signedOut, statsApi: failing }, '/')
+    expect(await screen.findByRole('link', { name: 'Увійти через Google' })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Zapys у цифрах' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('heading', { name: 'Як почати' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 

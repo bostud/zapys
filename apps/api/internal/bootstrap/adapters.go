@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/bostud/zapys/apps/api/internal/modules/calendar"
+	"github.com/bostud/zapys/apps/api/internal/modules/expenses"
+	"github.com/bostud/zapys/apps/api/internal/modules/finance"
 	"github.com/bostud/zapys/apps/api/internal/modules/organization"
 	"github.com/bostud/zapys/apps/api/internal/modules/people"
 	"github.com/bostud/zapys/apps/api/internal/modules/sales"
@@ -196,6 +198,57 @@ func (a storageSales) ForItems(ctx context.Context, orgID string, ids []string, 
 
 func (a storageSales) Total(ctx context.Context, orgID string, r storage.Range) (int64, error) {
 	return a.m.Profit(ctx, orgID, r.From, r.To)
+}
+
+// financeVisits is the calendar's paid visits as income.
+type financeVisits struct{ m *calendar.Module }
+
+func (a financeVisits) ByDay(ctx context.Context, orgID string, s finance.Span, loc *time.Location) ([]finance.DayAmount, error) {
+	days, err := a.m.IncomeByDay(ctx, orgID, s.From, s.To, loc)
+	return dayAmounts(days), err
+}
+
+func (a financeVisits) Latest(ctx context.Context, orgID string, s finance.Span, limit int) ([]finance.Operation, int, error) {
+	visits, total, err := a.m.LatestIncome(ctx, orgID, s.From, s.To, limit)
+	out := make([]finance.Operation, len(visits))
+	for i, v := range visits {
+		out[i] = finance.Operation{Kind: finance.Visit, ID: v.ID, At: v.At, Amount: v.Price, Person: v.PersonName, Service: v.ServiceName}
+	}
+	return out, total, err
+}
+
+// financeSales is completed sales as income.
+type financeSales struct{ m *sales.Module }
+
+func (a financeSales) ByDay(ctx context.Context, orgID string, s finance.Span, loc *time.Location) ([]finance.DayAmount, error) {
+	days, err := a.m.IncomeByDay(ctx, orgID, s.From, s.To, loc)
+	return dayAmounts(days), err
+}
+
+func (a financeSales) Latest(ctx context.Context, orgID string, s finance.Span, limit int) ([]finance.Operation, int, error) {
+	list, total, err := a.m.LatestIncome(ctx, orgID, s.From, s.To, limit)
+	out := make([]finance.Operation, len(list))
+	for i, v := range list {
+		out[i] = finance.Operation{Kind: finance.Sale, ID: string(v.ID), At: v.At, Amount: v.Final, Person: v.PersonName}
+	}
+	return out, total, err
+}
+
+// financeExpenses is the expenses module as finance's only expense source.
+type financeExpenses struct{ m *expenses.Module }
+
+func (a financeExpenses) ByDay(ctx context.Context, orgID string, from, to time.Time) ([]finance.DayAmount, error) {
+	days, err := a.m.ByDay(ctx, orgID, from, to)
+	return dayAmounts(days), err
+}
+
+// dayAmounts converts a module's sums per day to finance's.
+func dayAmounts[T calendar.DayAmount | sales.DayAmount | expenses.DayAmount](in []T) []finance.DayAmount {
+	out := make([]finance.DayAmount, len(in))
+	for i, d := range in {
+		out[i] = finance.DayAmount(d)
+	}
+	return out
 }
 
 // zoneOf is the request's organization zone (data requests always run as an

@@ -13,10 +13,10 @@ export function UpdatePrompt() {
   return (
     <div role="alert" className="update-prompt">
       <span>Доступна нова версія</span>
-      <button type="button" onClick={() => void updateServiceWorker(true)}>
+      <button type="button" className="btn" onClick={() => void updateServiceWorker(true)}>
         Оновити
       </button>
-      <button type="button" onClick={() => setNeedRefresh(false)}>
+      <button type="button" className="btn" onClick={() => setNeedRefresh(false)}>
         Пізніше
       </button>
     </div>

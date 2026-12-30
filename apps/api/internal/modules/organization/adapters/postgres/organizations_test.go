@@ -122,3 +122,18 @@ func TestOrganizations_ConcurrentInsertsLeaveOne(t *testing.T) {
 		t.Fatalf("rows = %d, want 1", rows)
 	}
 }
+
+func TestOrganizations_Count(t *testing.T) {
+	repo := postgres.NewOrganizations(migratedPool(t))
+	if n, err := repo.Count(ctx); err != nil || n != 0 {
+		t.Fatalf("empty portal: Count = %d, %v", n, err)
+	}
+	for _, o := range []domain.OwnerID{owner, "5f0c3a1e-0000-4000-8000-000000000000"} {
+		if _, err := repo.Insert(ctx, o, lina); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := repo.Count(ctx); err != nil || n != 2 {
+		t.Fatalf("Count = %d, %v; want 2", n, err)
+	}
+}

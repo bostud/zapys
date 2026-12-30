@@ -18,6 +18,9 @@ type Config struct {
 	Health   Health
 	Log      Log
 	Auth     Auth
+	Stats    Stats
+	// RateLimit bounds the requests of one client address.
+	RateLimit RateLimit
 }
 
 type HTTP struct {
@@ -41,6 +44,18 @@ type Health struct {
 
 type Log struct {
 	Level slog.Level
+}
+
+// Stats configures the public totals of the portal.
+type Stats struct {
+	// CacheTTL is how long the counted totals are served from memory.
+	CacheTTL time.Duration
+}
+
+// RateLimit holds the requests per minute allowed to one client address.
+type RateLimit struct {
+	StatsPerMinute int // GET /api/stats
+	PerMinute      int // the rest of /api/ except the health checks
 }
 
 // Auth configures sign-in with an OpenID Connect provider (Google) and sessions.
@@ -67,6 +82,11 @@ func (a Auth) SecureCookies() bool { return strings.HasPrefix(a.PublicURL, "http
 
 // maxCheckTimeout keeps GET /api/readyz under its 2s budget.
 const maxCheckTimeout = 2 * time.Second
+
+const (
+	maxStatsCacheTTL = 24 * time.Hour
+	maxRateLimit     = 1_000_000
+)
 
 // FromEnv loads configuration from the process environment.
 func FromEnv() (Config, error) { return Load(os.LookupEnv) }
@@ -100,6 +120,13 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			OIDCClientID:       l.requiredString("API_OIDC_CLIENT_ID"),
 			OIDCClientSecret:   l.secret("API_OIDC_CLIENT_SECRET"),
 			SessionTTL:         l.duration("API_SESSION_TTL", 720*time.Hour, 8760*time.Hour),
+		},
+		Stats: Stats{
+			CacheTTL: l.duration("API_STATS_CACHE_TTL", time.Hour, maxStatsCacheTTL),
+		},
+		RateLimit: RateLimit{
+			StatsPerMinute: l.intRange("API_STATS_RATE_LIMIT_PER_MINUTE", 60, 1, maxRateLimit),
+			PerMinute:      l.intRange("API_RATE_LIMIT_PER_MINUTE", 600, 1, maxRateLimit),
 		},
 	}
 	if len(l.errs) > 0 {

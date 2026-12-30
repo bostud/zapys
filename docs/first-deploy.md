@@ -234,6 +234,7 @@ DASHBOARD_AUTH='<вивід htpasswd без змін, разом із $>'
 DASHBOARD_HOST='traefik.zapys.example.com'
 HTTP_PORT='8000'
 HTTPS_PORT='8443'
+TRUSTED_PROXY_IPS='<шлюз мережі proxy>/32'
 EOF
 "${EDITOR:-vi}" "$f"
 gcloud secrets create traefik-env --data-file="$f" --labels=scope=vps-infra && shred -u "$f"
@@ -241,7 +242,11 @@ gcloud secrets create traefik-env --data-file="$f" --labels=scope=vps-infra && s
 
 - `DASHBOARD_AUTH`: `docker run --rm httpd:2-alpine htpasswd -nbB admin '<пароль>'`. Одинарні лапки зберігають `$` буквально.
 - `DASHBOARD_HOST` необов'язковий (потрібен свій DNS-запис).
-- `HTTP_PORT`, `HTTPS_PORT` **лише якщо 80/443 тримає nginx** (§3.5), інакше рядки видалити.
+- `HTTP_PORT`, `HTTPS_PORT`, `TRUSTED_PROXY_IPS` **лише якщо 80/443 тримає nginx** (§3.5), інакше рядки видалити.
+- `TRUSTED_PROXY_IPS`: з цієї адреси Traefik бачить nginx сервера. Без неї API не знає адрес відвідувачів і не обмежує кількість запитів ([deployment.md](deployment.md#ліміт-запитів)). Дізнатися на сервері:
+  ```bash
+  docker network inspect proxy --format '{{(index .IPAM.Config 0).Gateway}}/32'   # наприклад 172.18.0.1/32
+  ```
 
 **`.env` застосунку** (замість `zapys:prod`): секрет `zapys-env`, вміст `/opt/apps/zapys/.env`. Кожен деплой рендерить його заново. Формат той самий: один `KEY='value'` на рядок, без `export`, бо workflow ще й читає файл як shell (health URL).
 
@@ -273,7 +278,7 @@ gcloud secrets create zapys-env --data-file="$f" --labels=app=zapys && shred -u 
 | `API_OIDC_CLIENT_ID`, `API_OIDC_CLIENT_SECRET` | з §4.2. Без них API не стартує |
 | `API_LOG_LEVEL` | `info` |
 
-Необов'язкові: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово `3`).
+Необов'язкові: `API_SESSION_TTL` (типово `720h`), `BACKUP_KEEP` (типово `3`), `API_STATS_CACHE_TTL` (типово `1h`), `API_STATS_RATE_LIMIT_PER_MINUTE` (типово `60`), `API_RATE_LIMIT_PER_MINUTE` (типово `600`).
 
 **Не** задавати:
 - `API_POSTGRES_URL` і `API_REDIS_URL`: їх збирає `deploy/compose.yaml` з паролів вище;
@@ -406,6 +411,8 @@ server {
         proxy_ssl_name $host;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
+        # The visitor's address for the API's rate limit; replaces a claimed one.
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
         proxy_read_timeout 60s;
@@ -422,7 +429,9 @@ sudo nginx -t && sudo systemctl reload nginx
 
 Перевірка до деплою zapys: `curl -sI https://zapys.example.com` дає `404` від Traefik, бо маршруту zapys ще немає. Сертифікат при цьому від certbot.
 
-Коли Traefik переходить на 80/443 (`bostud/deploys` docs/rollout.md §6), видалити міст і сертифікат, а з `traefik-env` прибрати `HTTP_PORT`/`HTTPS_PORT`:
+Після деплою zapys перевірити, що ліміт запитів бачить справжні адреси ([deployment.md](deployment.md#ліміт-запитів)).
+
+Коли Traefik переходить на 80/443 (`bostud/deploys` docs/rollout.md §6), видалити міст і сертифікат, а з `traefik-env` прибрати `HTTP_PORT`, `HTTPS_PORT` і `TRUSTED_PROXY_IPS`:
 ```bash
 sudo rm /etc/nginx/sites-enabled/zapys.conf /etc/nginx/sites-available/zapys.conf
 sudo certbot delete --cert-name zapys.example.com

@@ -223,3 +223,30 @@ func (s *Service) ItemStats(ctx context.Context, org domain.OrgID, ids []string,
 func (s *Service) Profit(ctx context.Context, org domain.OrgID, r Range) (int64, error) {
 	return s.repo.Profit(ctx, org, r)
 }
+
+// IncomeByDay sums the final prices per date (for the finance module).
+func (s *Service) IncomeByDay(ctx context.Context, org domain.OrgID, r Range, loc *time.Location) ([]DayAmount, error) {
+	return s.repo.IncomeByDay(ctx, org, r, loc)
+}
+
+// LatestIncome returns up to limit paid sales with their buyers' names,
+// latest first, and how many there are in total (for the finance module).
+func (s *Service) LatestIncome(ctx context.Context, org domain.OrgID, r Range, limit int) ([]IncomeSale, int, error) {
+	sales, total, err := s.repo.LatestIncome(ctx, org, r, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := make([]string, len(sales))
+	for i, sale := range sales {
+		ids[i] = sale.PersonID
+	}
+	slices.Sort(ids)
+	names, err := s.people.Names(ctx, org, slices.Compact(ids))
+	if err != nil {
+		return nil, 0, fmt.Errorf("latest income: %w", err)
+	}
+	for i := range sales {
+		sales[i].PersonName = names[sales[i].PersonID]
+	}
+	return sales, total, nil
+}

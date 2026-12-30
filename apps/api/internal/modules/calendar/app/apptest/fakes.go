@@ -102,6 +102,20 @@ func (r *MemRepo) Summary(_ context.Context, _ domain.OrgID, rg domain.Range, no
 	return r.Sum, nil
 }
 
+func (r *MemRepo) IncomeByDay(context.Context, domain.OrgID, domain.Range, time.Time, *time.Location) ([]app.DayAmount, error) {
+	return nil, nil
+}
+
+func (r *MemRepo) LatestIncome(context.Context, domain.OrgID, domain.Range, time.Time, int) ([]domain.Record, int, error) {
+	return nil, 0, nil
+}
+
+func (r *MemRepo) Count(context.Context) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return int64(len(r.Records)), nil
+}
+
 // Person is a person of People.
 type Person struct {
 	Org      domain.OrgID

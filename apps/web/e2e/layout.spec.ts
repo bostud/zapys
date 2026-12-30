@@ -43,11 +43,47 @@ for (const size of widths) {
       await expect(page.getByRole('heading', { name: 'Як почати' })).toBeVisible()
       await expect(page.getByRole('link', { name: 'Увійти через Google' })).toBeInViewport()
       await expect(page.locator('.steps__item')).toHaveCount(4)
+
+      const totals = page.getByRole('region', { name: 'Zapys у цифрах' })
+      await expect(totals.getByRole('term')).toHaveText(['Користувачів', 'Організацій', 'Записів'])
+      await expect(totals.getByRole('definition').first()).toHaveText(/^\d/)
+      const signInCard = (await page.locator('.sign-in').boundingBox())!
+      const totalsBox = (await totals.boundingBox())!
+      const steps = (await page.locator('.landing__start').boundingBox())!
+      expect(totalsBox.y).toBeGreaterThanOrEqual(signInCard.y + signInCard.height)
+      if (phone) {
+        expect(steps.y).toBeGreaterThanOrEqual(totalsBox.y + totalsBox.height)
+      } else {
+        // Under the sign-in card, beside «Як почати».
+        expect(totalsBox.x).toBeCloseTo(signInCard.x, 0)
+        expect(steps.x).toBeGreaterThanOrEqual(totalsBox.x + totalsBox.width)
+        expect(steps.y).toBeLessThanOrEqual(signInCard.y + 1)
+      }
+      // No label is cut off or spills out of its card.
+      for (const card of await totals.locator('.stat').all())
+        expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+
       await noHorizontalScroll(page)
       await shot(page, `landing-${size.name}`)
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await shot(page, `landing-${size.name}-dark`)
     })
 
-    test('home, calendar, person card, storage and sales fit the screen', async ({ page }) => {
+    test('totals in the millions stay inside their cards', async ({ page }) => {
+      await page.route('**/api/stats', (route) =>
+        route.fulfill({ json: { users: 1284067, organizations: 1284067, records: 1284067 } }),
+      )
+      await page.goto('/')
+      const totals = page.getByRole('region', { name: 'Zapys у цифрах' })
+      await expect(totals.getByRole('definition')).toHaveText(Array(3).fill(/^1\s284\s067$/))
+      // The texts themselves: a card hides what spills only into its padding.
+      for (const text of await totals.locator('.stat > *').all())
+        expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      await noHorizontalScroll(page)
+      await shot(page, `landing-millions-${size.name}`)
+    })
+
+    test('home, calendar, person card and the sections fit the screen', async ({ page }) => {
       await signIn(page, '/service')
       await ensureOrganization(page)
       const p = await page.request.post('/api/people', {
@@ -61,6 +97,13 @@ for (const size of widths) {
       })
       expect(p.status()).toBe(201)
       const personId = ((await p.json()) as { id: string }).id
+
+      const spentOn = new Date().toISOString().slice(0, 10)
+      const e = await page.request.post('/api/expenses', {
+        headers: origin,
+        data: { spentOn, amount: 125050, purpose: 'Оренда' },
+      })
+      expect(e.status()).toBe(201)
 
       const nav = page.getByRole('navigation', { name: 'Розділи' })
       const pages: [string, string, () => Promise<unknown>][] = [
@@ -85,17 +128,33 @@ for (const size of widths) {
           '/service/sales',
           () => expect(page.getByRole('heading', { name: 'Продажі' })).toBeVisible(),
         ],
+        [
+          'expenses',
+          '/service/expenses',
+          () => expect(page.getByRole('cell', { name: 'Оренда' }).first()).toBeVisible(),
+        ],
+        [
+          'finance',
+          '/service/finance',
+          () => expect(page.getByRole('slider', { name: 'Відрізок гістограми' })).toBeVisible(),
+        ],
       ]
       for (const [name, path, ready] of pages) {
         await page.goto(path)
         await ready()
         await noHorizontalScroll(page)
         if (phone) {
-          await expect(nav.getByRole('link')).toHaveCount(6)
+          await expect(nav.getByRole('link')).toHaveCount(8)
           for (const link of await nav.getByRole('link').all()) {
             const b = (await link.boundingBox())!
             expect(b.width, name).toBeGreaterThanOrEqual(44)
             expect(b.height, name).toBeGreaterThanOrEqual(44)
+          }
+          // The current section is in view even when the bar has to scroll (320 px).
+          await expect(nav.locator('[aria-current="page"]')).toBeInViewport({ ratio: 0.99 })
+          if (size.width >= 390) {
+            for (const link of await nav.getByRole('link').all())
+              await expect(link).toBeInViewport({ ratio: 0.99 })
           }
           await lastElementAboveNav(page)
         }

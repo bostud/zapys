@@ -321,3 +321,69 @@ func TestRecords_Summary_Boundaries(t *testing.T) {
 		t.Fatalf("empty week = %+v %v", empty, err)
 	}
 }
+
+// finance: visits as income — started, not cancelled, not free.
+func TestIncome(t *testing.T) {
+	f := setup(t)
+	now := kt(2026, 5, 14, 12, 0)
+	// 22:30 UTC on the 13th is 01:30 on the 14th in Kyiv.
+	night := f.add(t, f.a, f.olena, f.man, time.Date(2026, 5, 13, 22, 30, 0, 0, time.UTC), 10000)
+	morning := f.add(t, f.a, f.iryna, f.ped, kt(2026, 5, 14, 10, 0), 50000)
+	same := f.add(t, f.a, f.olena, f.ped, kt(2026, 5, 14, 10, 0), 70000)
+	before := f.add(t, f.a, f.olena, f.man, kt(2026, 5, 13, 10, 0), 30000)
+	f.add(t, f.a, f.olena, f.man, kt(2026, 5, 14, 11, 0), 0)              // free
+	f.add(t, f.a, f.olena, f.man, kt(2026, 5, 14, 15, 0), 99999)          // upcoming
+	f.cancel(t, f.add(t, f.a, f.olena, f.man, kt(2026, 5, 14, 9, 0), 99)) // cancelled
+	f.add(t, f.a, f.olena, f.man, kt(2026, 5, 12, 23, 59), 77)            // before the range
+	f.add(t, f.b, f.olena, f.man, kt(2026, 5, 14, 10, 0), 88)             // another organization
+	rg := domain.Range{From: kt(2026, 5, 13, 0, 0), To: kt(2026, 5, 15, 0, 0)}
+
+	days, err := f.repo.IncomeByDay(ctx, f.a, rg, now, kyiv)
+	if err != nil || len(days) != 2 {
+		t.Fatalf("by day = %+v %v", days, err)
+	}
+	utc := func(d int) time.Time { return time.Date(2026, 5, d, 0, 0, 0, 0, time.UTC) }
+	if !days[0].Day.Equal(utc(13)) || days[0].Amount != 30000 || !days[1].Day.Equal(utc(14)) || days[1].Amount != 130000 {
+		t.Fatalf("by day = %+v", days)
+	}
+
+	first, second := morning.ID, same.ID // same moment: the greater id first
+	if first < second {
+		first, second = second, first
+	}
+	want := []domain.ID{first, second, night.ID, before.ID}
+	for limit := 1; limit <= 5; limit++ {
+		recs, total, err := f.repo.LatestIncome(ctx, f.a, rg, now, limit)
+		if err != nil || total != 4 || len(recs) != min(limit, 4) {
+			t.Fatalf("limit %d: %d records, total %d, %v", limit, len(recs), total, err)
+		}
+		for i, r := range recs {
+			if r.ID != want[i] {
+				t.Errorf("limit %d: record %d = %s, want %s", limit, i, r.ID, want[i])
+			}
+		}
+	}
+}
+
+// portal-stats spec: every record of every organization, whatever its status
+// and time; deleted ones are gone.
+func TestRecords_CountIsPortalWide(t *testing.T) {
+	f := setup(t)
+	check := func(step string, want int64) {
+		t.Helper()
+		if n, err := f.repo.Count(ctx); err != nil || n != want {
+			t.Fatalf("%s: Count = %d, %v; want %d", step, n, err, want)
+		}
+	}
+	check("empty portal", 0)
+	now := time.Now()
+	f.add(t, f.a, f.olena, f.man, now.AddDate(0, 0, -7), 1)
+	f.add(t, f.a, f.olena, f.man, now.AddDate(0, 0, 7), 1)
+	f.cancel(t, f.add(t, f.a, f.olena, f.ped, now, 1))
+	gone := f.add(t, f.b, f.iryna, f.cut, now, 1)
+	check("past, future, cancelled and another organization's", 4)
+	if err := f.repo.Delete(ctx, f.b, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("after a deletion", 3)
+}
